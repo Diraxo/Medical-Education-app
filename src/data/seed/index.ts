@@ -21,6 +21,7 @@ import { generated } from './courses.generated';
 import * as medicalCourses from './courses.medical';
 import { reviews, reviewerNames } from './reviews';
 import { homePromotions, discounts } from './promotions';
+import { courseBundles } from './bundles';
 import { achievements, userAchievements } from './achievements';
 import { notifications } from './notifications';
 import { subjects, chapters, topics } from './subjects';
@@ -28,7 +29,7 @@ import { medicalQuestions, medicalChoices } from './questions.medical';
 import { examCategories } from './examCategories';
 import { tests } from './tests';
 
-export { categories, subcategories, students, featuredCourseIds, reviews, reviewerNames, homePromotions, discounts, achievements, userAchievements, notifications, subjects, chapters, topics, examCategories, tests };
+export { categories, subcategories, students, featuredCourseIds, reviews, reviewerNames, homePromotions, discounts, achievements, userAchievements, notifications, subjects, chapters, topics, examCategories, tests, courseBundles };
 export const medicalCourseIds = medicalCourses.medicalCourseIds;
 
 const merged = {

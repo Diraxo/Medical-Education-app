@@ -12,6 +12,7 @@ const en = {
   'common.save': 'Save',
   'common.done': 'Done',
   'common.minutes': 'min',
+  'common.buy': 'Buy',
 
   'nav.home': 'Home',
   'nav.courses': 'Courses',
@@ -74,7 +75,6 @@ const en = {
   'theme.dark': 'Dark',
   'theme.system': 'System',
 
-  'course.enroll': 'Enroll Now',
   'course.continue': 'Continue Learning',
   'course.review': 'Review Course',
   'course.curriculum': 'Curriculum',
@@ -90,6 +90,29 @@ const en = {
   'course.notStartedYet': 'Not started yet',
   'course.inProgress': 'In progress',
   'course.completedStatus': 'Completed',
+
+  'bundle.bundleAndSave': 'Bundle & Save',
+  'bundle.youSave': 'You save',
+  'bundle.individualTotal': 'Individual total',
+  'bundle.bundlePrice': 'Bundle price',
+  'bundle.buyBundle': 'Buy Bundle',
+  'bundle.viewBundle': 'View Bundle',
+  'bundle.selectedCourses': 'Selected courses',
+  'bundle.subtotal': 'Subtotal',
+  'bundle.total': 'Total',
+  'bundle.selectMoreToUnlock': 'Select {count} more to unlock a bundle price',
+  'bundle.selectCourses': 'Select courses',
+  'bundle.cancelSelection': 'Cancel',
+  'bundle.wasPrice': 'Was',
+  'bundle.anyCourses': 'Any {count} courses',
+  'bundle.expired': 'Expired',
+  'bundle.purchaseSuccess': 'Bundle purchased — courses added to My Learning',
+
+  'purchases.title': 'My Purchases',
+  'purchases.empty': 'No purchases yet',
+  'purchases.emptyBody': 'Courses, tests, and bundles you buy will appear here.',
+
+  'promotion.limitedTime': 'Limited time',
 
   'player.tabCourse': 'Course',
   'player.tabResources': 'Resources',

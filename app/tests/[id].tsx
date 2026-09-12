@@ -4,12 +4,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { BottomActionBar } from '@/components/BottomActionBar';
+import { PriceTag } from '@/components/PriceTag';
 import { LoadingState, ErrorState } from '@/components/StateViews';
 import { useTheme } from '@/theme/useTheme';
+import { useTranslation } from '@/localization';
 import { useAuthStore } from '@/store/authStore';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { useQuizSessionStore } from '@/store/quizSessionStore';
 import { services } from '@/services';
+import { getTestAccessInfo } from '@/utils/testAccess';
 
 const TYPE_LABEL: Record<string, string> = {
   video_based: 'Video Based Test',
@@ -24,26 +27,40 @@ const DEFAULT_FOOTER_HEIGHT = 84;
 export default function TestDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
+  const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const start = useQuizSessionStore((s) => s.start);
   const [footerHeight, setFooterHeight] = useState(DEFAULT_FOOTER_HEIGHT);
+  const [purchasing, setPurchasing] = useState(false);
 
-  const { data, loading, error } = useAsyncData(async () => {
+  const { data, loading, error, refetch } = useAsyncData(async () => {
     const test = await services.test.getTest(id);
     if (!test) return undefined;
-    const [examCategory, attempts] = await Promise.all([
+    const [examCategory, attempts, access] = await Promise.all([
       services.examCategory.getExamCategory(test.examCategoryId),
       user ? services.test.listAttempts(user.id, test.id) : Promise.resolve([]),
+      getTestAccessInfo(user?.id, test),
     ]);
-    return { test, examCategory, lastAttempt: attempts[attempts.length - 1] };
+    return { test, examCategory, lastAttempt: attempts[attempts.length - 1], access };
   }, [id, user?.id]);
 
   if (loading) return (<ScreenContainer><LoadingState /></ScreenContainer>);
   if (error || !data) return (<ScreenContainer><ErrorState message={error?.message ?? 'Test not found'} /></ScreenContainer>);
 
-  const { test, examCategory, lastAttempt } = data;
+  const { test, examCategory, lastAttempt, access } = data;
 
-  const handleStart = () => {
+  const handleStart = async () => {
+    if (!access.hasAccess) {
+      if (!user) return;
+      setPurchasing(true);
+      try {
+        await services.purchase.purchase(user.id, 'test', test.id, test.pricing.price);
+      } finally {
+        setPurchasing(false);
+      }
+      refetch();
+      return;
+    }
     start({ mode: 'test', questionIds: test.questionIds, sourceId: test.id, title: test.title });
     router.push('/qbank/session');
   };
@@ -96,11 +113,26 @@ export default function TestDetailScreen() {
       </ScrollView>
 
       <BottomActionBar floating onHeightChange={setFooterHeight}>
-        <TouchableOpacity onPress={handleStart} style={[styles.startButton, { backgroundColor: theme.colors.brand }]}>
-          <Text style={[theme.typography.bodyStrong, { color: theme.colors.brandOn }]}>
-            {lastAttempt ? 'Retake Test' : 'Start Test'}
-          </Text>
-        </TouchableOpacity>
+        {!access.hasAccess && access.price ? (
+          <View style={styles.ctaRow}>
+            <PriceTag price={access.price} />
+            <TouchableOpacity
+              onPress={handleStart}
+              disabled={purchasing}
+              style={[styles.startButton, styles.startButtonInline, { backgroundColor: theme.colors.brand, opacity: purchasing ? 0.6 : 1 }]}
+            >
+              <Text style={[theme.typography.bodyStrong, { color: theme.colors.brandOn }]}>
+                {purchasing ? '…' : t('common.buy')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity onPress={handleStart} style={[styles.startButton, { backgroundColor: theme.colors.brand }]}>
+            <Text style={[theme.typography.bodyStrong, { color: theme.colors.brandOn }]}>
+              {lastAttempt ? 'Retake Test' : 'Start Test'}
+            </Text>
+          </TouchableOpacity>
+        )}
       </BottomActionBar>
     </ScreenContainer>
   );
@@ -125,4 +157,6 @@ const styles = StyleSheet.create({
   scheduleRow: { flexDirection: 'row', alignItems: 'center', marginTop: 16 },
   resultBanner: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, marginTop: 16 },
   startButton: { paddingVertical: 16, borderRadius: 999, alignItems: 'center' },
+  ctaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  startButtonInline: { paddingHorizontal: 24 },
 });

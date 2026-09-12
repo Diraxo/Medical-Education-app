@@ -1,6 +1,7 @@
 import type { Discount, HomePromotion } from '@/types/entities';
 import { featuredCourseIds } from './courses.featured';
 import { medicalCourseIds } from './courses.medical';
+import { courseBundles } from './bundles';
 import { nextId } from './builder';
 
 function daysFromNowISO(days: number): string {
@@ -126,5 +127,30 @@ export const homePromotions: HomePromotion[] = [
     endDate: daysFromNowISO(1),
     isActive: true,
     priority: 6,
+  },
+  {
+    id: nextId('promo'),
+    title: 'Medical Foundations Bundle',
+    subtitle: 'Anatomy Mastery + Clinical Pharmacology — bundled and discounted',
+    imageUrl: 'https://images.unsplash.com/photo-1559757148-5c350d0d3c56?w=800',
+    type: 'special_offer',
+    targetType: 'bundle',
+    targetId: courseBundles[0].id,
+    startDate: daysAgoISO(5),
+    endDate: daysFromNowISO(60),
+    isActive: true,
+    priority: 7,
+  },
+  {
+    id: nextId('promo'),
+    title: 'Ramadan Learning Challenge',
+    subtitle: 'This offer has ended — kept here to exercise expiry filtering',
+    imageUrl: 'https://images.unsplash.com/photo-1519791883288-dc8bd696e667?w=800',
+    type: 'special_offer',
+    targetType: 'none',
+    startDate: daysAgoISO(30),
+    endDate: daysAgoISO(20),
+    isActive: true,
+    priority: 8,
   },
 ];

@@ -88,21 +88,10 @@ export default function Profile() {
           </View>
         )}
 
-        {/* ACCOUNT / PLAN */}
-        <SectionHeader title="Account & Plan" theme={theme} />
-        <GroupCard theme={theme}>
-          <GroupRow
-            theme={theme}
-            icon="shield-checkmark-outline"
-            label={user.trialStatus === 'active' ? 'Free trial active' : 'Manage subscription'}
-            onPress={() => router.push('/subscription')}
-            isLast
-          />
-        </GroupCard>
-
         {/* LEARNING TOOLS */}
         <SectionHeader title="Learning Tools" theme={theme} />
         <GroupCard theme={theme}>
+          <GroupRow theme={theme} icon="receipt-outline" label={t('purchases.title')} onPress={() => router.push('/purchases')} />
           <GroupRow theme={theme} icon="bookmark-outline" label="Notes, Bookmarks & Certificates" onPress={() => router.push('/library')} />
           <GroupRow theme={theme} icon="star-outline" label="Achievements" onPress={() => router.push('/achievements')} />
           <GroupRow theme={theme} icon="notifications-outline" label="Notifications" onPress={() => router.push('/notifications')} isLast />

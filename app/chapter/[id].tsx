@@ -9,6 +9,7 @@ import { useTheme } from '@/theme/useTheme';
 import { useAuthStore } from '@/store/authStore';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { services } from '@/services';
+import { getSubjectAccessInfo } from '@/utils/subjectAccess';
 import type { Topic } from '@/types/entities';
 
 export default function ChapterDetailScreen() {
@@ -19,13 +20,15 @@ export default function ChapterDetailScreen() {
   const { data, loading, error } = useAsyncData(async () => {
     const chapter = await services.subject.getChapter(id);
     if (!chapter) return undefined;
-    const [subject, topics, hasFullAccess] = await Promise.all([
-      services.subject.getSubject(chapter.subjectId),
+    const subject = await services.subject.getSubject(chapter.subjectId);
+    const [topics, access] = await Promise.all([
       services.subject.listTopics(chapter.id),
-      // Content access is decided by the subscription repository, not by
-      // reading Student.trialStatus directly — see entities.ts.
-      user ? services.subscription.hasFullAccess(user.id) : Promise.resolve(false),
+      // Content access is decided by the same subject-ownership resolver used
+      // everywhere else (direct subject purchase OR ownership of its linked
+      // course) — there is no platform-wide subscription anymore.
+      subject ? getSubjectAccessInfo(user?.id, subject) : Promise.resolve(undefined),
     ]);
+    const hasSubjectAccess = access?.hasAccess ?? false;
     const progressByTopicId = new Map<string, boolean>();
     if (user) {
       await Promise.all(
@@ -35,13 +38,13 @@ export default function ChapterDetailScreen() {
         }),
       );
     }
-    return { chapter, subject, topics, progressByTopicId, hasFullAccess };
+    return { chapter, subject, topics, progressByTopicId, hasSubjectAccess };
   }, [id, user?.id]);
 
   if (loading) return (<ScreenContainer><LoadingState /></ScreenContainer>);
   if (error || !data) return (<ScreenContainer><ErrorState message={error?.message ?? 'Chapter not found'} /></ScreenContainer>);
 
-  const { chapter, subject, topics, progressByTopicId, hasFullAccess } = data;
+  const { chapter, subject, topics, progressByTopicId, hasSubjectAccess } = data;
 
   return (
     <ScreenContainer>
@@ -59,7 +62,7 @@ export default function ChapterDetailScreen() {
         </Text>
 
         {topics.map((topic, index) => {
-          const locked = !topic.isPreview && !hasFullAccess;
+          const locked = !topic.isPreview && !hasSubjectAccess;
           const completed = progressByTopicId.get(topic.id) ?? false;
           return (
             <TopicRow key={topic.id} topic={topic} index={index} locked={locked} completed={completed} />

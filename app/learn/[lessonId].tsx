@@ -3,6 +3,7 @@ import { FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, Vi
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { VideoPlayer } from '@/components/VideoPlayer';
 import { ModuleAccordion } from '@/components/ModuleAccordion';
@@ -37,6 +38,7 @@ export default function LearningPlayer() {
     scorePercent: number;
     reviewing: boolean;
   } | null>(null);
+  const insets = useSafeAreaInsets();
   const [notesText, setNotesText] = useState('');
   const [notes, setNotes] = useState<Note[]>([]);
   const [videoPosition, setVideoPosition] = useState(0);
@@ -235,7 +237,7 @@ export default function LearningPlayer() {
   return (
     <ScreenContainer edges={['left', 'right']}>
       <View>
-        <View style={styles.header}>
+        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
           <TouchableOpacity onPress={() => router.back()}>
             <Ionicons name="chevron-back" size={28} color={theme.colors.textPrimary} />
           </TouchableOpacity>

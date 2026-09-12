@@ -5,7 +5,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { CourseCard } from '@/components/CourseCard';
 import { FilterSheet } from '@/components/FilterSheet';
+import { Chip } from '@/components/Chip';
 import { Tappable } from '@/components/Tappable';
+import { BundleCard } from '@/components/BundleCard';
+import { BottomActionBar } from '@/components/BottomActionBar';
+import { PriceTag } from '@/components/PriceTag';
+import { Celebration, type CelebrationConfig } from '@/components/Celebration';
 import { LoadingState, ErrorState, EmptyState } from '@/components/StateViews';
 import { useTheme } from '@/theme/useTheme';
 import { useTranslation } from '@/localization';
@@ -13,6 +18,8 @@ import { useAsyncData } from '@/hooks/useAsyncData';
 import { useAuthStore } from '@/store/authStore';
 import { services } from '@/services';
 import { getCourseAccessInfo, type CourseAccessInfo } from '@/utils/courseAccess';
+import { computeBundleOffer } from '@/utils/bundlePricing';
+import { formatDualPrice } from '@/utils/pricing';
 import type { CourseFilters } from '@/services/api/repositories';
 import type { Subject, UUID } from '@/types/entities';
 
@@ -23,26 +30,73 @@ export default function Courses() {
   const params = useLocalSearchParams<{ categoryId?: string }>();
   const [filters, setFilters] = useState<CourseFilters>({ categoryId: params.categoryId, sort: 'popular' });
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<UUID[]>([]);
+  const [purchasing, setPurchasing] = useState(false);
+  const [celebration, setCelebration] = useState<CelebrationConfig | null>(null);
 
   const { data, loading, error, refetch } = useAsyncData(async () => {
-    const [categories, courses, instructors, subjects] = await Promise.all([
+    const [categories, courses, instructors, subjects, bundles] = await Promise.all([
       services.taxonomy.listCategories(),
       services.course.listCourses(filters),
       services.instructor.listInstructors(),
       services.subject.listSubjects(filters.categoryId),
+      services.bundle.listBundles(),
     ]);
     const instructorNameById = new Map(instructors.map((i) => [i.id, i.name]));
     const accessEntries = await Promise.all(
       courses.map(async (c) => [c.id, await getCourseAccessInfo(user?.id, c)] as [UUID, CourseAccessInfo]),
     );
     const accessByCourseId = new Map(accessEntries);
-    return { categories, courses, instructorNameById, subjects, accessByCourseId };
+    return { categories, courses, instructorNameById, subjects, accessByCourseId, bundles };
   }, [JSON.stringify(filters), user?.id]);
 
   const activeFilterCount = ['level', 'language', 'minRating'].filter((k) => (filters as Record<string, unknown>)[k] != null).length;
 
   const setQuery = (query: string) => setFilters((f) => ({ ...f, query }));
   const setCategoryId = (categoryId: UUID | undefined) => setFilters((f) => ({ ...f, categoryId }));
+
+  const toggleSelectMode = () => {
+    setSelectMode((v) => !v);
+    setSelectedIds([]);
+  };
+  const toggleCourseSelected = (courseId: UUID) => {
+    setSelectedIds((current) => (current.includes(courseId) ? current.filter((id) => id !== courseId) : [...current, courseId]));
+  };
+
+  const bundleOffer =
+    data && selectedIds.length > 0 ? computeBundleOffer(selectedIds, data.courses, data.bundles) : undefined;
+  const selectedSubtotal =
+    data && selectedIds.length > 0
+      ? selectedIds.reduce(
+          (acc, id) => {
+            const course = data.courses.find((c) => c.id === id);
+            if (!course) return acc;
+            return { etb: acc.etb + course.pricing.price.etb, usd: Math.round((acc.usd + course.pricing.price.usd) * 100) / 100 };
+          },
+          { etb: 0, usd: 0 },
+        )
+      : undefined;
+
+  const anyCountBundles = data?.bundles.filter((b) => b.mode === 'any_count') ?? [];
+  const minMoreNeeded =
+    selectedIds.length > 0 && !bundleOffer && anyCountBundles.length > 0
+      ? Math.min(...anyCountBundles.map((b) => Math.max(0, b.courseCount - selectedIds.length)))
+      : undefined;
+
+  const handleBuyBundle = async () => {
+    if (!user || !bundleOffer) return;
+    setPurchasing(true);
+    try {
+      await services.bundle.purchaseBundle(user.id, bundleOffer.bundle.id, selectedIds);
+      setCelebration({ icon: 'gift-outline', title: t('bundle.purchaseSuccess'), tone: 'success' });
+      setSelectedIds([]);
+      setSelectMode(false);
+      refetch();
+    } finally {
+      setPurchasing(false);
+    }
+  };
 
   return (
     <ScreenContainer>
@@ -71,6 +125,12 @@ export default function Courses() {
             </View>
           ) : null}
         </TouchableOpacity>
+        <TouchableOpacity
+          onPress={toggleSelectMode}
+          style={[styles.filterButton, { backgroundColor: selectMode ? theme.colors.brand : theme.colors.surface, borderColor: theme.colors.border }]}
+        >
+          <Ionicons name={selectMode ? 'close' : 'checkbox-outline'} size={20} color={selectMode ? theme.colors.brandOn : theme.colors.textPrimary} />
+        </TouchableOpacity>
       </View>
 
       <FlatList
@@ -79,24 +139,10 @@ export default function Courses() {
         data={data?.categories ?? []}
         keyExtractor={(c) => c.id}
         contentContainerStyle={styles.chipRow}
+        ItemSeparatorComponent={() => <View style={{ width: theme.spacing.sm }} />}
         renderItem={({ item }) => {
           const active = filters.categoryId === item.id;
-          return (
-            <TouchableOpacity
-              onPress={() => setCategoryId(active ? undefined : item.id)}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: active ? theme.colors.brand : theme.colors.surface,
-                  borderColor: active ? theme.colors.brand : theme.colors.border,
-                },
-              ]}
-            >
-              <Text style={{ color: active ? theme.colors.brandOn : theme.colors.textPrimary, fontFamily: 'Inter_500Medium', fontSize: 13 }}>
-                {item.name}
-              </Text>
-            </TouchableOpacity>
-          );
+          return <Chip label={item.name} active={active} onPress={() => setCategoryId(active ? undefined : item.id)} />;
         }}
       />
 
@@ -112,20 +158,39 @@ export default function Courses() {
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={styles.gridContent}
           ListHeaderComponent={
-            (data?.subjects.length ?? 0) > 0 ? (
-              <View style={{ marginBottom: 8 }}>
-                <Text style={[theme.typography.h2, { color: theme.colors.textPrimary, marginBottom: 12 }]}>Subjects</Text>
-                <FlatList
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  data={data?.subjects ?? []}
-                  keyExtractor={(s) => s.id}
-                  contentContainerStyle={{ gap: 10, paddingBottom: 18 }}
-                  renderItem={({ item }) => <SubjectCard subject={item} />}
-                />
-                <Text style={[theme.typography.h2, { color: theme.colors.textPrimary, marginBottom: 4 }]}>Courses</Text>
-              </View>
-            ) : null
+            <View style={{ marginBottom: 8 }}>
+              {(data?.subjects.length ?? 0) > 0 ? (
+                <>
+                  <Text style={[theme.typography.h2, { color: theme.colors.textPrimary, marginBottom: 12 }]}>Subjects</Text>
+                  <FlatList
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    data={data?.subjects ?? []}
+                    keyExtractor={(s) => s.id}
+                    contentContainerStyle={{ gap: 10, paddingBottom: 18 }}
+                    renderItem={({ item }) => <SubjectCard subject={item} />}
+                  />
+                </>
+              ) : null}
+
+              {(data?.bundles.length ?? 0) > 0 ? (
+                <>
+                  <Text style={[theme.typography.h2, { color: theme.colors.textPrimary, marginBottom: 12 }]}>
+                    {t('bundle.bundleAndSave')}
+                  </Text>
+                  <FlatList
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    data={data?.bundles ?? []}
+                    keyExtractor={(b) => b.id}
+                    contentContainerStyle={{ gap: 10, paddingBottom: 18 }}
+                    renderItem={({ item }) => <BundleCard bundle={item} courses={data?.courses ?? []} />}
+                  />
+                </>
+              ) : null}
+
+              <Text style={[theme.typography.h2, { color: theme.colors.textPrimary, marginBottom: 4 }]}>Courses</Text>
+            </View>
           }
           ListEmptyComponent={<EmptyState icon="search-outline" title={t('explore.noResultsTitle')} body={t('explore.noResultsBody')} />}
           renderItem={({ item }) => (
@@ -135,12 +200,68 @@ export default function Courses() {
                 instructorName={data?.instructorNameById.get(item.instructorId)}
                 access={data?.accessByCourseId.get(item.id)}
               />
+              {selectMode ? (
+                <TouchableOpacity
+                  onPress={() => toggleCourseSelected(item.id)}
+                  activeOpacity={0.8}
+                  style={StyleSheet.absoluteFill}
+                >
+                  <View
+                    style={[
+                      styles.selectBadge,
+                      {
+                        backgroundColor: selectedIds.includes(item.id) ? theme.colors.brand : 'rgba(255,255,255,0.85)',
+                        borderColor: theme.colors.brand,
+                      },
+                    ]}
+                  >
+                    {selectedIds.includes(item.id) ? <Ionicons name="checkmark" size={14} color={theme.colors.brandOn} /> : null}
+                  </View>
+                </TouchableOpacity>
+              ) : null}
             </View>
           )}
         />
       )}
 
+      {selectMode && selectedIds.length > 0 ? (
+        <BottomActionBar floating>
+          <View style={{ flex: 1 }}>
+            <Text style={[theme.typography.bodyStrong, { color: theme.colors.textPrimary }]}>
+              {t('bundle.selectedCourses')}: {selectedIds.length}
+            </Text>
+            {bundleOffer ? (
+              <>
+                <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 2 }]}>
+                  {t('bundle.subtotal')}: {formatDualPrice(bundleOffer.subtotal)}
+                </Text>
+                <Text style={[theme.typography.caption, { color: theme.colors.success, marginTop: 1 }]}>
+                  {t('bundle.youSave')} {formatDualPrice(bundleOffer.savings)}
+                </Text>
+              </>
+            ) : (
+              <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 2 }]} numberOfLines={1}>
+                {selectedSubtotal ? formatDualPrice(selectedSubtotal) : ''}
+                {minMoreNeeded != null && minMoreNeeded > 0 ? ` · ${t('bundle.selectMoreToUnlock', { count: minMoreNeeded })}` : ''}
+              </Text>
+            )}
+          </View>
+          {bundleOffer ? (
+            <TouchableOpacity
+              onPress={handleBuyBundle}
+              disabled={purchasing}
+              style={[styles.buyBundleButton, { backgroundColor: theme.colors.brand, opacity: purchasing ? 0.6 : 1 }]}
+            >
+              <Text style={[theme.typography.bodyStrong, { color: theme.colors.brandOn }]}>
+                {purchasing ? '…' : t('bundle.buyBundle')}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </BottomActionBar>
+      ) : null}
+
       <FilterSheet visible={filterSheetOpen} onClose={() => setFilterSheetOpen(false)} filters={filters} onChange={setFilters} />
+      <Celebration celebration={celebration} onDismiss={() => setCelebration(null)} />
     </ScreenContainer>
   );
 }
@@ -173,10 +294,11 @@ const styles = StyleSheet.create({
   filterBadge: { position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   filterBadgeText: { color: '#fff', fontSize: 10, fontFamily: 'Inter_700Bold' },
   chipRow: { paddingHorizontal: 20, paddingVertical: 14, gap: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
   gridContent: { paddingHorizontal: 14, paddingBottom: 24 },
   gridRow: { justifyContent: 'space-between', paddingHorizontal: 6 },
   gridCell: { width: '49%', marginBottom: 14 },
   subjectCard: { width: 130, padding: 14, borderRadius: 14, borderWidth: 1 },
   subjectIconWrap: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  selectBadge: { position: 'absolute', top: 8, right: 8, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  buyBundleButton: { paddingVertical: 14, paddingHorizontal: 20, borderRadius: 999 },
 });

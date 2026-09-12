@@ -2,10 +2,12 @@ import type {
   Achievement,
   AppNotification,
   Bookmark,
+  BundlePurchase,
   Category,
   Certificate,
   Chapter,
   Course,
+  CourseBundle,
   CourseProgressSummary,
   CustomModule,
   Discount,
@@ -142,6 +144,19 @@ export interface PurchaseRepository {
   getPurchase(studentId: UUID, itemType: PurchasableItemType, itemId: UUID): Promise<Purchase | undefined>;
   /** Mock-only purchase creation — stands in for a future Apple/Google IAP receipt. */
   purchase(studentId: UUID, itemType: PurchasableItemType, itemId: UUID, priceAtPurchase: DualPrice): Promise<Purchase>;
+}
+
+/**
+ * Multi-course bundle discounts (Phase 3C-2). A bundle grants access by
+ * purchasing each included course through EnrollmentRepository.purchaseCourse
+ * — this repository owns bundle discovery + the one BundlePurchase ledger
+ * row, not a parallel access system.
+ */
+export interface BundleRepository {
+  listBundles(): Promise<CourseBundle[]>;
+  getBundle(id: UUID): Promise<CourseBundle | undefined>;
+  purchaseBundle(studentId: UUID, bundleId: UUID, courseIds: UUID[]): Promise<BundlePurchase>;
+  listBundlePurchases(studentId: UUID): Promise<BundlePurchase[]>;
 }
 
 export interface TaxonomyRepository {

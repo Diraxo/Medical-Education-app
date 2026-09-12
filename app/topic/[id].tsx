@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { VideoPlayer } from '@/components/VideoPlayer';
 import { LoadingState, ErrorState } from '@/components/StateViews';
@@ -18,6 +19,7 @@ const MOCK_VIDEO_URL = 'https://commondatastorage.googleapis.com/gtv-videos-buck
 export default function TopicDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
   const startSession = useQuizSessionStore((s) => s.start);
   const [celebration, setCelebration] = useState<CelebrationConfig | null>(null);
@@ -64,7 +66,7 @@ export default function TopicDetailScreen() {
 
   return (
     <ScreenContainer edges={['left', 'right']}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={26} color={theme.colors.textPrimary} />
         </TouchableOpacity>

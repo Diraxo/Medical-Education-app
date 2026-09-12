@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { BottomActionBar } from '@/components/BottomActionBar';
 import { LoadingState, ErrorState } from '@/components/StateViews';
@@ -20,6 +21,7 @@ type SessionQuestion = Question & { choices: AnswerChoice[] };
 
 export default function QuestionSessionScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
   const { mode, questionIds, sourceId, title, clear } = useQuizSessionStore();
 
@@ -195,7 +197,7 @@ export default function QuestionSessionScreen() {
 
   return (
     <ScreenContainer edges={['left', 'right']}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity onPress={() => router.back()}>
           <Ionicons name="close" size={24} color={theme.colors.textPrimary} />
         </TouchableOpacity>

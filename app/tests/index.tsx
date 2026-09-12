@@ -5,11 +5,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { LoadingState, ErrorState, EmptyState } from '@/components/StateViews';
 import { Tappable } from '@/components/Tappable';
+import { PriceTag } from '@/components/PriceTag';
 import { useTheme } from '@/theme/useTheme';
 import { useAuthStore } from '@/store/authStore';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { services } from '@/services';
-import type { ExamCategory, Test, TestAttempt } from '@/types/entities';
+import { getTestAccessInfo } from '@/utils/testAccess';
+import type { PricedItemAccessInfo } from '@/utils/access';
+import type { ExamCategory, Test, TestAttempt, UUID } from '@/types/entities';
 
 type ComputedStatus = 'live' | 'upcoming' | 'attempted' | 'missed' | 'available';
 
@@ -54,7 +57,11 @@ export default function TestsScreen() {
       services.test.listTests(),
       user ? services.test.listAttempts(user.id) : Promise.resolve([]),
     ]);
-    return { examCategories, tests, attempts };
+    const accessEntries = await Promise.all(
+      tests.map(async (test) => [test.id, await getTestAccessInfo(user?.id, test)] as [UUID, PricedItemAccessInfo]),
+    );
+    const accessByTestId = new Map(accessEntries);
+    return { examCategories, tests, attempts, accessByTestId };
   }, [user?.id]);
 
   const filteredTests = useMemo(() => {
@@ -100,7 +107,7 @@ export default function TestsScreen() {
                 {STATUS_META[section.status].label}
               </Text>
               {section.tests.map((test) => (
-                <TestCard key={test.id} test={test} status={section.status} theme={theme} />
+                <TestCard key={test.id} test={test} status={section.status} theme={theme} access={data.accessByTestId.get(test.id)} />
               ))}
             </View>
           ))}
@@ -122,7 +129,17 @@ function ExamChip({ label, active, onPress }: { label: string; active: boolean; 
   );
 }
 
-function TestCard({ test, status, theme }: { test: Test; status: ComputedStatus; theme: ReturnType<typeof useTheme> }) {
+function TestCard({
+  test,
+  status,
+  theme,
+  access,
+}: {
+  test: Test;
+  status: ComputedStatus;
+  theme: ReturnType<typeof useTheme>;
+  access?: PricedItemAccessInfo;
+}) {
   const meta = STATUS_META[status];
   return (
     <Tappable
@@ -139,13 +156,14 @@ function TestCard({ test, status, theme }: { test: Test; status: ComputedStatus;
           </View>
         </View>
         <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 4 }]}>
-          {TYPE_LABEL[test.type]} · {test.totalQuestions} Questions · {Math.round(test.durationSeconds / 60)} Mins
+          {TYPE_LABEL[test.type]} · {test.questionIds.length} Questions · {Math.round(test.durationSeconds / 60)} Mins
         </Text>
         {test.scheduledStartAt ? (
           <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 2 }]}>
             {new Date(test.scheduledStartAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
           </Text>
         ) : null}
+        {access && !access.hasAccess && access.price ? <PriceTag price={access.price} size="sm" /> : null}
       </View>
       <Ionicons name="chevron-forward" size={18} color={theme.colors.textSecondary} />
     </Tappable>

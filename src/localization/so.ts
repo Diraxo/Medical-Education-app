@@ -32,7 +32,6 @@ const so: Partial<Record<TranslationKey, string>> = {
   'home.continueLearning': 'Sii wad Barashada',
   'home.categories': 'Qaybaha',
 
-  'course.enroll': 'Isdiiwaangeli',
   'course.continue': 'Sii wad Barashada',
 
   'streak.days': 'maalmood oo isku xigta',

@@ -28,8 +28,6 @@ const am: Partial<Record<TranslationKey, string>> = {
 
   'home.continueLearning': 'ትምህርት ይቀጥሉ',
   'home.categories': 'ምድቦች',
-
-  'course.enroll': 'ይመዝገቡ',
 };
 
 export default am;

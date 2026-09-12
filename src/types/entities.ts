@@ -401,6 +401,48 @@ export interface Purchase {
 }
 
 // ---------------------------------------------------------------------------
+// Course bundles (Phase 3C-2): admin-defined multi-course discounts. A
+// bundle is not itself consumable content — buying one grants Enrollment in
+// each included course through the existing single-course purchase path
+// (see bundleRepository.purchaseBundle), so it needs no new access model.
+// ---------------------------------------------------------------------------
+
+export type BundleMode = 'specific' | 'any_count';
+
+export interface CourseBundle {
+  id: UUID;
+  title: string;
+  description?: string;
+  mode: BundleMode;
+  /** Required when mode === 'specific' — the exact fixed set of courses. */
+  courseIds?: UUID[];
+  /** Optional whitelist for mode === 'any_count'; absent means any published course qualifies. */
+  eligibleCourseIds?: UUID[];
+  /** For 'specific' this equals courseIds.length; for 'any_count' it's the required selection count. */
+  courseCount: number;
+  bundlePrice: DualPrice;
+  isActive: boolean;
+  startsAt: ISODateString;
+  expiresAt?: ISODateString;
+  createdAt: ISODateString;
+}
+
+/**
+ * Parallel ledger to Purchase — a bundle purchase doesn't map to one
+ * PurchasableItemType, so it's recorded once here for history/"My
+ * Purchases" while each included course still gets a normal Enrollment.
+ */
+export interface BundlePurchase {
+  id: UUID;
+  studentId: UUID;
+  bundleId: UUID;
+  courseIds: UUID[];
+  totalPricePaid: DualPrice;
+  purchasedAt: ISODateString;
+  status: PurchaseStatus;
+}
+
+// ---------------------------------------------------------------------------
 // Quizzes, practice tests, questions
 // ---------------------------------------------------------------------------
 
@@ -593,7 +635,7 @@ export type HomePromotionType =
   | 'special_offer';
 
 /** What a promotion navigates to when tapped. 'none' means informational only. */
-export type PromotionTargetType = 'course' | 'subject' | 'quiz' | 'test' | 'instructor' | 'none';
+export type PromotionTargetType = 'course' | 'subject' | 'quiz' | 'test' | 'instructor' | 'bundle' | 'none';
 
 export interface HomePromotion {
   id: UUID;

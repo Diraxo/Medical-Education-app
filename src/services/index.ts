@@ -35,6 +35,7 @@ import { examCategoryRepository } from './mock/examCategoryRepository';
 import { testRepository } from './mock/testRepository';
 import { customModuleRepository } from './mock/customModuleRepository';
 import { purchaseRepository } from './mock/purchaseRepository';
+import { bundleRepository } from './mock/bundleRepository';
 
 export const services = {
   course: courseRepository,
@@ -60,6 +61,7 @@ export const services = {
   test: testRepository,
   customModule: customModuleRepository,
   purchase: purchaseRepository,
+  bundle: bundleRepository,
 };
 
 /** Call once at app startup so the first repository call isn't the one paying for hydration. */

@@ -39,13 +39,18 @@ export const useLocaleStore = create<LocaleState>()(
   ),
 );
 
-export function translate(locale: LocaleCode, key: TranslationKey): string {
-  return dictionaries[locale][key] ?? en[key] ?? key;
+function interpolate(template: string, vars?: Record<string, string | number>): string {
+  if (!vars) return template;
+  return template.replace(/\{(\w+)\}/g, (match, name) => (name in vars ? String(vars[name]) : match));
+}
+
+export function translate(locale: LocaleCode, key: TranslationKey, vars?: Record<string, string | number>): string {
+  return interpolate(dictionaries[locale][key] ?? en[key] ?? key, vars);
 }
 
 export function useTranslation() {
   const locale = useLocaleStore((s) => s.locale);
   const setLocale = useLocaleStore((s) => s.setLocale);
-  const t = (key: TranslationKey) => translate(locale, key);
+  const t = (key: TranslationKey, vars?: Record<string, string | number>) => translate(locale, key, vars);
   return { t, locale, setLocale };
 }

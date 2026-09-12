@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {
   AppNotification,
   Bookmark,
+  BundlePurchase,
   Certificate,
   CustomModule,
   Enrollment,
@@ -44,6 +45,7 @@ export const catalog = {
   topics: seed.topics,
   examCategories: seed.examCategories,
   tests: seed.tests,
+  courseBundles: seed.courseBundles,
 };
 
 interface MutableState {
@@ -61,6 +63,7 @@ interface MutableState {
   testAttempts: TestAttempt[];
   customModules: CustomModule[];
   purchases: Purchase[];
+  bundlePurchases: BundlePurchase[];
 }
 
 const STORAGE_KEY = 'learnora:mock-db:v1';
@@ -81,6 +84,7 @@ function seedMutableState(): MutableState {
     testAttempts: [...seed.testAttempts],
     customModules: [],
     purchases: [...seed.purchases],
+    bundlePurchases: [],
   };
 }
 

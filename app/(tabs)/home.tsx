@@ -1,5 +1,14 @@
-import React from 'react';
-import { FlatList, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  FlatList,
+  Image,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '@/components/ScreenContainer';
@@ -12,7 +21,15 @@ import { useAuthStore } from '@/store/authStore';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { services } from '@/services';
 import { getCourseAccessInfo, type CourseAccessInfo } from '@/utils/courseAccess';
+import { resolvePromotionRoute } from '@/utils/promotionTarget';
 import type { Category, Course, HomePromotion, UUID } from '@/types/entities';
+
+/** How long each promotion shows before auto-advancing. Deliberately not
+ * aggressive (was briefly 1s during early design — 4-5s is the minimum for
+ * a banner to actually be readable). Named + exported so it's easy to tune. */
+export const PROMO_AUTOPLAY_INTERVAL_MS = 4500;
+const PROMO_CARD_WIDTH = 220;
+const PROMO_CARD_GAP = 10;
 
 function useGreetingKey() {
   const hour = new Date().getHours();
@@ -53,8 +70,6 @@ export default function Home() {
     const accessByCourseId = new Map(accessEntries);
     return { continueLearning, categories, promotions, recommendedCourses, instructorNameById, accessByCourseId, upcomingTestCount: upcomingTests.length };
   }, [user?.id]);
-
-  const trialDaysLeft = user?.trialEndsAt ? Math.max(0, Math.ceil((new Date(user.trialEndsAt).getTime() - Date.now()) / 86_400_000)) : 0;
 
   if (loading) {
     return (
@@ -98,14 +113,11 @@ export default function Home() {
           </View>
         </View>
 
-        {user?.trialStatus === 'active' || user?.trialStatus === 'expired' ? (
-          <Tappable onPress={() => router.push('/subscription')} style={[styles.trialBanner, { backgroundColor: user.trialStatus === 'expired' ? theme.colors.warning + '18' : theme.colors.brandMuted }]}>
-            <Ionicons name="time-outline" size={18} color={user.trialStatus === 'expired' ? theme.colors.warning : theme.colors.brand} />
-            <Text style={[theme.typography.bodyStrong, { color: theme.colors.textPrimary, marginLeft: 10, flex: 1 }]}>
-              {user.trialStatus === 'expired' ? 'Your trial has expired' : `Your free trial ends in ${trialDaysLeft} day${trialDaysLeft === 1 ? '' : 's'}`}
-            </Text>
-            <Text style={[theme.typography.bodyStrong, { color: theme.colors.brand }]}>Upgrade</Text>
-          </Tappable>
+        {(data?.promotions.length ?? 0) > 0 ? (
+          <>
+            <SectionHeader title="Featured" />
+            <PromotionCarousel promotions={data!.promotions} />
+          </>
         ) : null}
 
         <View style={styles.quickActionsRow}>
@@ -176,16 +188,6 @@ export default function Home() {
             />
           </>
         ) : null}
-
-        <SectionHeader title="Featured" />
-        <FlatList
-          horizontal
-          data={data?.promotions ?? []}
-          keyExtractor={(p) => p.id}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.horizontalList}
-          renderItem={({ item }) => <PromotionCard promotion={item} />}
-        />
       </ScrollView>
     </ScreenContainer>
   );
@@ -225,13 +227,68 @@ function QuickAction({ icon, label, onPress }: { icon: keyof typeof Ionicons.gly
   );
 }
 
+function PromotionCarousel({ promotions }: { promotions: HomePromotion[] }) {
+  const theme = useTheme();
+  const listRef = useRef<FlatList<HomePromotion>>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    if (promotions.length <= 1) return;
+    const timer = setInterval(() => {
+      setActiveIndex((prev) => {
+        const next = (prev + 1) % promotions.length;
+        listRef.current?.scrollToIndex({ index: next, animated: true });
+        return next;
+      });
+    }, PROMO_AUTOPLAY_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [promotions.length]);
+
+  const handleMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = Math.round(e.nativeEvent.contentOffset.x / (PROMO_CARD_WIDTH + PROMO_CARD_GAP));
+    setActiveIndex(Math.max(0, Math.min(index, promotions.length - 1)));
+  };
+
+  return (
+    <>
+      <FlatList
+        ref={listRef}
+        horizontal
+        data={promotions}
+        keyExtractor={(p) => p.id}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.horizontalList}
+        snapToInterval={PROMO_CARD_WIDTH + PROMO_CARD_GAP}
+        decelerationRate="fast"
+        onMomentumScrollEnd={handleMomentumScrollEnd}
+        getItemLayout={(_, index) => ({
+          length: PROMO_CARD_WIDTH + PROMO_CARD_GAP,
+          offset: (PROMO_CARD_WIDTH + PROMO_CARD_GAP) * index,
+          index,
+        })}
+        renderItem={({ item }) => <PromotionCard promotion={item} />}
+      />
+      {promotions.length > 1 ? (
+        <View style={styles.dotsRow}>
+          {promotions.map((p, i) => (
+            <View
+              key={p.id}
+              style={[styles.dot, { backgroundColor: i === activeIndex ? theme.colors.brand : theme.colors.border }]}
+            />
+          ))}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
 function PromotionCard({ promotion }: { promotion: HomePromotion }) {
   const theme = useTheme();
   return (
     <Tappable
       onPress={() => {
-        if (promotion.courseId) router.push(`/course/${promotion.courseId}`);
-        else if (promotion.instructorId) router.push(`/instructor/${promotion.instructorId}`);
+        const route = resolvePromotionRoute(promotion);
+        if (route) router.push(route);
       }}
       style={[styles.promoCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderRadius: theme.radius.md }]}
     >
@@ -254,7 +311,6 @@ const styles = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   streakPill: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   avatar: { width: 40, height: 40, borderRadius: 20 },
-  trialBanner: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 20, marginTop: 16, padding: 14, borderRadius: 14 },
   quickActionsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 16 },
   quickAction: { flex: 1, alignItems: 'center', padding: 12, borderRadius: 14, borderWidth: 1 },
   continueCard: { marginHorizontal: 20, marginTop: 20, borderRadius: 20, borderTopLeftRadius: 32, overflow: 'hidden', height: 150 },
@@ -268,4 +324,6 @@ const styles = StyleSheet.create({
   categoryPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999 },
   promoCard: { width: 220, borderWidth: StyleSheet.hairlineWidth * 2, overflow: 'hidden' },
   promoImage: { width: '100%', height: 100 },
+  dotsRow: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
 });

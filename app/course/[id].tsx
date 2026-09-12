@@ -25,6 +25,7 @@ export default function CourseDetails() {
   const theme = useTheme();
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
+  const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(DEFAULT_FOOTER_HEIGHT);
 
   const { data, loading, error, refetch } = useAsyncData(async () => {
@@ -76,7 +77,7 @@ export default function CourseDetails() {
   const isCompleted = !!progress && progress.totalLessonCount > 0 && progress.completedLessonCount === progress.totalLessonCount;
 
   const ctaLabel = !access.hasAccess
-    ? t('course.upgradeToUnlock')
+    ? t('course.purchaseCourse')
     : isCompleted
       ? t('course.review')
       : access.hasStarted
@@ -89,7 +90,8 @@ export default function CourseDetails() {
   const handleCta = async () => {
     if (!user) return;
     if (!access.hasAccess) {
-      router.push('/subscription');
+      await services.enrollment.purchaseCourse(user.id, course.id);
+      refetch();
       return;
     }
     if (!isEnrolled) {
@@ -108,7 +110,7 @@ export default function CourseDetails() {
         <View style={styles.heroWrap}>
           <Image source={{ uri: course.thumbnailUrl }} style={styles.hero} />
           <View style={styles.heroScrim} />
-          <TouchableOpacity onPress={() => router.back()} style={[styles.backButton, { backgroundColor: 'rgba(15,31,27,0.55)' }]}>
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backButton, { top: insets.top + 12, backgroundColor: 'rgba(15,31,27,0.55)' }]}>
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
         </View>
@@ -237,19 +239,14 @@ export default function CourseDetails() {
           {access.hasAccess ? (
             <>
               <Text style={[theme.typography.overline, { color: access.isFree ? theme.colors.brand : theme.colors.success }]}>
-                {access.isFree ? t('course.badgeFree') : t('course.includedInPlan')}
+                {access.isFree ? t('course.badgeFree') : t('course.badgeOwned')}
               </Text>
               <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 2 }]} numberOfLines={1}>
                 {isCompleted ? t('course.completedStatus') : access.hasStarted ? t('course.inProgress') : t('course.notStartedYet')}
               </Text>
             </>
           ) : (
-            <>
-              <Text style={[theme.typography.overline, { color: theme.colors.warning }]}>{t('course.badgeLocked')}</Text>
-              <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 2 }]} numberOfLines={1}>
-                {t('course.requiresSubscription')}
-              </Text>
-            </>
+            <PriceTag price={access.price ?? course.pricing.price} />
           )}
         </View>
         <TouchableOpacity onPress={handleCta} style={[styles.ctaButton, { backgroundColor: theme.colors.brand }]}>
@@ -265,11 +262,17 @@ function AccessPill({ access, theme }: { access: CourseAccessInfo; theme: Return
   const tone =
     access.badge === 'FREE'
       ? { bg: theme.colors.brandMuted, fg: theme.colors.brand }
-      : access.badge === 'INCLUDED'
+      : access.badge === 'OWNED' || access.badge === 'CONTINUE'
         ? { bg: theme.colors.success + '1F', fg: theme.colors.success }
         : { bg: theme.colors.surfaceSunken, fg: theme.colors.textSecondary };
   const label =
-    access.badge === 'FREE' ? t('course.badgeFree') : access.badge === 'INCLUDED' ? t('course.badgeIncluded') : t('course.badgeLocked');
+    access.badge === 'FREE'
+      ? t('course.badgeFree')
+      : access.badge === 'CONTINUE'
+        ? t('course.badgeContinue')
+        : access.badge === 'OWNED'
+          ? t('course.badgeOwned')
+          : t('course.purchaseCourse');
   return (
     <View style={[styles.accessPill, { backgroundColor: tone.bg }]}>
       <Text style={[styles.accessPillText, { color: tone.fg }]}>{label}</Text>

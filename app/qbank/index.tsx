@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { BottomActionBar } from '@/components/BottomActionBar';
+import { Chip } from '@/components/Chip';
 import { LoadingState, ErrorState } from '@/components/StateViews';
 import { useTheme } from '@/theme/useTheme';
 import { useAsyncData } from '@/hooks/useAsyncData';
@@ -139,23 +140,10 @@ function FilterSection({ title, children }: { title: string; children: React.Rea
   );
 }
 
-function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  const theme = useTheme();
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={[styles.chip, { backgroundColor: active ? theme.colors.brand : theme.colors.surface, borderColor: active ? theme.colors.brand : theme.colors.border }]}
-    >
-      <Text style={{ color: active ? theme.colors.brandOn : theme.colors.textPrimary, fontFamily: 'Inter_500Medium', fontSize: 13 }}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8, marginBottom: 8 },
   content: { paddingHorizontal: 20, paddingBottom: 16 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1 },
   bookmarkToggle: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, borderWidth: 1, marginBottom: 18 },
   summaryCard: { padding: 20, borderRadius: 16, alignItems: 'center' },
   startButton: { paddingVertical: 15, borderRadius: 999, alignItems: 'center' },

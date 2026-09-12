@@ -37,8 +37,9 @@ function RootNavigator() {
         <Stack.Screen name="custom-module/[id]" options={{ presentation: 'card' }} />
         <Stack.Screen name="library" options={{ presentation: 'card' }} />
         <Stack.Screen name="notifications" options={{ presentation: 'card' }} />
-        <Stack.Screen name="subscription" options={{ presentation: 'card' }} />
+        <Stack.Screen name="purchases" options={{ presentation: 'card' }} />
         <Stack.Screen name="achievements" options={{ presentation: 'card' }} />
+        <Stack.Screen name="bundle/[id]" options={{ presentation: 'card' }} />
         <Stack.Screen name="+not-found" />
       </Stack>
     </>

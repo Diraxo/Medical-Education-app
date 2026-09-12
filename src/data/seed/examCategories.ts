@@ -1,0 +1,43 @@
+import type { ExamCategory } from '@/types/entities';
+
+export const examCategories: ExamCategory[] = [
+  {
+    id: 'exam_fmge',
+    name: 'FMGE',
+    slug: 'fmge',
+    description: 'Foreign Medical Graduate Examination',
+    icon: 'medkit-outline',
+    institution: 'Medical Council of India',
+    testIds: ['test_fmge_practice_1', 'test_vb_upcoming', 'test_vb_live'],
+    order: 1,
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'exam_neet_pg',
+    name: 'NEET PG',
+    slug: 'neet-pg',
+    description: 'National Eligibility cum Entrance Test (PostGraduate)',
+    icon: 'school-outline',
+    institution: 'National Board of Examinations',
+    testIds: ['test_neet_pg_mock_1', 'test_vb_missed'],
+    order: 2,
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'exam_ini_cet',
+    name: 'INI-CET',
+    slug: 'ini-cet',
+    description: 'Institute of National Importance Combined Entrance Test',
+    icon: 'book-outline',
+    institution: 'Medical Council of India',
+    testIds: ['test_predictor_gt'],
+    order: 3,
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+];

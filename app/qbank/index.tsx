@@ -9,7 +9,10 @@ import { LoadingState, ErrorState } from '@/components/StateViews';
 import { useTheme } from '@/theme/useTheme';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { useQuizSessionStore } from '@/store/quizSessionStore';
+import { useAuthStore } from '@/store/authStore';
 import { services } from '@/services';
+import { getSubjectAccessInfo } from '@/utils/subjectAccess';
+import { selectQbankSessionQuestions } from '@/utils/qbankSession';
 import type { QuestionFilters } from '@/services/api/repositories';
 
 const MAX_SESSION_LENGTH = 20;
@@ -17,19 +20,28 @@ const MAX_SESSION_LENGTH = 20;
 export default function QBankScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ subjectId?: string; chapterId?: string; topicId?: string }>();
+  const user = useAuthStore((s) => s.user);
   const [subjectId, setSubjectId] = useState<string | undefined>(params.subjectId);
   const [examCategoryId, setExamCategoryId] = useState<string | undefined>(undefined);
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard' | undefined>(undefined);
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const start = useQuizSessionStore((s) => s.start);
 
+  // Subjects are purchasable products (see subjectAccess.ts); QBank practice
+  // must respect the same ownership boundary as the Subject/Chapter/Topic
+  // screens, not let any signed-in user practice a paid subject's question
+  // pool for free just because QBank has its own filter UI.
   const { data, loading, error } = useAsyncData(async () => {
     const [subjects, examCategories] = await Promise.all([
       services.subject.listSubjects(),
       services.examCategory.listExamCategories(),
     ]);
-    return { subjects, examCategories };
-  }, []);
+    const accessList = await Promise.all(subjects.map((s) => getSubjectAccessInfo(user?.id, s)));
+    const accessibleSubjectIds = new Set(subjects.filter((_, i) => accessList[i].hasAccess).map((s) => s.id));
+    return { subjects, examCategories, accessibleSubjectIds };
+  }, [user?.id]);
+
+  const isSelectedSubjectAccessible = !subjectId || !data || data.accessibleSubjectIds.has(subjectId);
 
   const filters: QuestionFilters = useMemo(
     () => ({
@@ -47,16 +59,27 @@ export default function QBankScreen() {
     return services.question.listQuestions(filters);
   }, [JSON.stringify(filters)]);
 
+  // Non-repeat selection: prefer questions the student hasn't seen in any
+  // prior QBank attempt, falling back to repeats once that pool runs out
+  // (same rule get_qbank_session_questions applies server-side for QBank
+  // Products — see src/utils/qbankSession.ts).
+  const { data: seenQuestionIds } = useAsyncData(async () => {
+    if (!user?.id) return new Set<string>();
+    const attempts = await services.qbankAttempt.listAttempts(user.id);
+    return new Set(attempts.flatMap((a) => a.questionIds));
+  }, [user?.id]);
+
   if (loading) return (<ScreenContainer><LoadingState /></ScreenContainer>);
   if (error || !data) return (<ScreenContainer><ErrorState message={error?.message} /></ScreenContainer>);
 
   const matchCount = matched?.length ?? 0;
 
   const startPractice = () => {
-    if (!matched || matched.length === 0) return;
+    if (!matched || matched.length === 0 || !isSelectedSubjectAccessible) return;
+    const session = selectQbankSessionQuestions(matched, seenQuestionIds ?? new Set(), MAX_SESSION_LENGTH);
     start({
       mode: 'qbank',
-      questionIds: matched.slice(0, MAX_SESSION_LENGTH).map((q) => q.id),
+      questionIds: session.map((q) => q.id),
       title: 'QBank Practice',
     });
     router.push('/qbank/session');
@@ -74,10 +97,18 @@ export default function QBankScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <FilterSection title="Subject">
           <Chip label="All" active={!subjectId} onPress={() => setSubjectId(undefined)} />
-          {data.subjects.map((s) => (
-            <Chip key={s.id} label={s.name} active={subjectId === s.id} onPress={() => setSubjectId(subjectId === s.id ? undefined : s.id)} />
-          ))}
+          {data.subjects
+            .filter((s) => data.accessibleSubjectIds.has(s.id))
+            .map((s) => (
+              <Chip key={s.id} label={s.name} active={subjectId === s.id} onPress={() => setSubjectId(subjectId === s.id ? undefined : s.id)} />
+            ))}
         </FilterSection>
+
+        {!isSelectedSubjectAccessible ? (
+          <Text style={[theme.typography.caption, { color: theme.colors.danger, marginBottom: 12 }]}>
+            You don't have access to this subject yet — purchase it to practice its questions here.
+          </Text>
+        ) : null}
 
         <FilterSection title="Exam">
           <Chip label="All" active={!examCategoryId} onPress={() => setExamCategoryId(undefined)} />
@@ -118,8 +149,8 @@ export default function QBankScreen() {
       <BottomActionBar>
         <TouchableOpacity
           onPress={startPractice}
-          disabled={matchCount === 0}
-          style={[styles.startButton, { backgroundColor: theme.colors.brand, opacity: matchCount === 0 ? 0.5 : 1 }]}
+          disabled={matchCount === 0 || !isSelectedSubjectAccessible}
+          style={[styles.startButton, { backgroundColor: theme.colors.brand, opacity: matchCount === 0 || !isSelectedSubjectAccessible ? 0.5 : 1 }]}
         >
           <Text style={[theme.typography.bodyStrong, { color: theme.colors.brandOn }]}>
             Start Practice{matchCount > MAX_SESSION_LENGTH ? ` (${MAX_SESSION_LENGTH} questions)` : ''}

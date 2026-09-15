@@ -7,25 +7,40 @@ import { LoadingState, ErrorState, EmptyState } from '@/components/StateViews';
 import { Tappable } from '@/components/Tappable';
 import { PriceTag } from '@/components/PriceTag';
 import { useTheme } from '@/theme/useTheme';
+import { useTranslation } from '@/localization';
 import { useAuthStore } from '@/store/authStore';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { services } from '@/services';
 import { getTestAccessInfo } from '@/utils/testAccess';
 import type { PricedItemAccessInfo } from '@/utils/access';
+import type { TranslationKey } from '@/localization/en';
 import type { ExamCategory, Test, TestAttempt, UUID } from '@/types/entities';
 
 type ComputedStatus = 'live' | 'upcoming' | 'attempted' | 'missed' | 'available';
 
-const TYPE_LABEL: Record<Test['type'], string> = {
-  video_based: 'Video Based Test',
-  predictive: 'Predictor',
-  practice: 'Practice',
-  mock: 'Mock Test',
-  live: 'Live Test',
+const TYPE_LABEL_KEY: Record<Test['type'], TranslationKey> = {
+  video_based: 'test.typeVideoBased',
+  predictive: 'test.typePredictive',
+  practice: 'test.typePractice',
+  mock: 'test.typeMock',
+  live: 'test.typeLive',
 };
 
-function computeStatus(test: Test, attempts: TestAttempt[]): ComputedStatus {
-  const attempted = attempts.some((a) => a.testId === test.id);
+/**
+ * "Attempted" is a status derived from access, not just attempt history: a
+ * TestAttempt can exist for a test the student no longer (or never
+ * legitimately) owns — e.g. legacy/seed data — and the catalog must not use
+ * that as an implicit ownership signal. Only a test the student currently
+ * has access to can show as legitimately attempted; otherwise it falls
+ * through to the normal schedule/availability status.
+ */
+function computeStatus(test: Test, attempts: TestAttempt[], access: PricedItemAccessInfo | undefined): ComputedStatus {
+  // An `in_progress` row (written the moment a timed session starts) is not
+  // a completed attempt — an abandoned timed test must not show as
+  // "Attempted" any more than an unowned one should (see the access check
+  // above it).
+  const attempted =
+    !!access?.hasAccess && attempts.some((a) => a.testId === test.id && a.status !== 'in_progress');
   if (attempted) return 'attempted';
   const now = Date.now();
   if (test.scheduledStartAt && test.scheduledEndAt) {
@@ -38,16 +53,17 @@ function computeStatus(test: Test, attempts: TestAttempt[]): ComputedStatus {
   return 'available';
 }
 
-const STATUS_META: Record<ComputedStatus, { label: string; color: (t: ReturnType<typeof useTheme>) => string }> = {
-  live: { label: 'Live', color: (t) => t.colors.danger },
-  upcoming: { label: 'Upcoming', color: (t) => t.colors.warning },
-  attempted: { label: 'Attempted', color: (t) => t.colors.success },
-  missed: { label: 'Missed', color: (t) => t.colors.textSecondary },
-  available: { label: 'Available', color: (t) => t.colors.brand },
+const STATUS_META: Record<ComputedStatus, { labelKey: TranslationKey; color: (t: ReturnType<typeof useTheme>) => string }> = {
+  live: { labelKey: 'test.statusLive', color: (t) => t.colors.danger },
+  upcoming: { labelKey: 'test.statusUpcoming', color: (t) => t.colors.warning },
+  attempted: { labelKey: 'test.statusAttempted', color: (t) => t.colors.success },
+  missed: { labelKey: 'test.statusMissed', color: (t) => t.colors.textSecondary },
+  available: { labelKey: 'test.statusAvailable', color: (t) => t.colors.brand },
 };
 
 export default function TestsScreen() {
   const theme = useTheme();
+  const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const [examCategoryId, setExamCategoryId] = useState<string | undefined>(undefined);
 
@@ -71,7 +87,10 @@ export default function TestsScreen() {
 
   const sections = useMemo(() => {
     if (!data) return [];
-    const withStatus = filteredTests.map((t) => ({ test: t, status: computeStatus(t, data.attempts) }));
+    const withStatus = filteredTests.map((test) => ({
+      test,
+      status: computeStatus(test, data.attempts, data.accessByTestId.get(test.id)),
+    }));
     const order: ComputedStatus[] = ['live', 'upcoming', 'attempted', 'missed', 'available'];
     return order
       .map((status) => ({ status, tests: withStatus.filter((x) => x.status === status).map((x) => x.test) }))
@@ -87,24 +106,24 @@ export default function TestsScreen() {
         <TouchableOpacity onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={26} color={theme.colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={[theme.typography.h1, { color: theme.colors.textPrimary, marginLeft: 8 }]}>Tests</Text>
+        <Text style={[theme.typography.h1, { color: theme.colors.textPrimary, marginLeft: 8 }]}>{t('test.catalogTitle')}</Text>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.examRow}>
-        <ExamChip label="All" active={!examCategoryId} onPress={() => setExamCategoryId(undefined)} />
+        <ExamChip label={t('explore.allCategories')} active={!examCategoryId} onPress={() => setExamCategoryId(undefined)} />
         {data.examCategories.map((e: ExamCategory) => (
           <ExamChip key={e.id} label={e.name} active={examCategoryId === e.id} onPress={() => setExamCategoryId(examCategoryId === e.id ? undefined : e.id)} />
         ))}
       </ScrollView>
 
       {sections.length === 0 ? (
-        <EmptyState icon="document-text-outline" title="No tests available" body="Check back soon for new tests." />
+        <EmptyState icon="document-text-outline" title={t('test.emptyTitle')} body={t('test.emptyBody')} />
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           {sections.map((section) => (
             <View key={section.status} style={{ marginBottom: 20 }}>
               <Text style={[theme.typography.h2, { color: theme.colors.textPrimary, marginBottom: 10 }]}>
-                {STATUS_META[section.status].label}
+                {t(STATUS_META[section.status].labelKey)}
               </Text>
               {section.tests.map((test) => (
                 <TestCard key={test.id} test={test} status={section.status} theme={theme} access={data.accessByTestId.get(test.id)} />
@@ -140,6 +159,7 @@ function TestCard({
   theme: ReturnType<typeof useTheme>;
   access?: PricedItemAccessInfo;
 }) {
+  const { t } = useTranslation();
   const meta = STATUS_META[status];
   return (
     <Tappable
@@ -152,11 +172,15 @@ function TestCard({
             {test.title}
           </Text>
           <View style={[styles.statusBadge, { backgroundColor: meta.color(theme) + '22' }]}>
-            <Text style={[theme.typography.caption, { color: meta.color(theme) }]}>{meta.label}</Text>
+            <Text style={[theme.typography.caption, { color: meta.color(theme) }]}>{t(meta.labelKey)}</Text>
           </View>
         </View>
         <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 4 }]}>
-          {TYPE_LABEL[test.type]} · {test.questionIds.length} Questions · {Math.round(test.durationSeconds / 60)} Mins
+          {t('test.metaLine', {
+            type: t(TYPE_LABEL_KEY[test.type]),
+            questions: test.questionCount ?? test.questionIds.length,
+            minutes: Math.round(test.durationSeconds / 60),
+          })}
         </Text>
         {test.scheduledStartAt ? (
           <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 2 }]}>

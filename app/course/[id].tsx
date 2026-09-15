@@ -27,6 +27,7 @@ export default function CourseDetails() {
   const user = useAuthStore((s) => s.user);
   const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(DEFAULT_FOOTER_HEIGHT);
+  const [ctaBusy, setCtaBusy] = useState(false);
 
   const { data, loading, error, refetch } = useAsyncData(async () => {
     const course = await services.course.getCourse(id);
@@ -88,15 +89,25 @@ export default function CourseDetails() {
   const isLessonComplete = (lesson: Lesson) => completedLessonIds.has(lesson.id);
 
   const handleCta = async () => {
-    if (!user) return;
+    if (!user || ctaBusy) return;
     if (!access.hasAccess) {
-      await services.enrollment.purchaseCourse(user.id, course.id);
-      refetch();
+      setCtaBusy(true);
+      try {
+        await services.enrollment.purchaseCourse(user.id, course.id);
+        refetch();
+      } finally {
+        setCtaBusy(false);
+      }
       return;
     }
     if (!isEnrolled) {
-      await services.enrollment.enroll(user.id, course.id);
-      refetch();
+      setCtaBusy(true);
+      try {
+        await services.enrollment.enroll(user.id, course.id);
+        refetch();
+      } finally {
+        setCtaBusy(false);
+      }
       return;
     }
     const allLessons = modulesWithLessons.flatMap((m) => m.lessons);
@@ -249,8 +260,14 @@ export default function CourseDetails() {
             <PriceTag price={access.price ?? course.pricing.price} />
           )}
         </View>
-        <TouchableOpacity onPress={handleCta} style={[styles.ctaButton, { backgroundColor: theme.colors.brand }]}>
-          <Text style={[theme.typography.bodyStrong, { color: theme.colors.brandOn }]}>{ctaLabel}</Text>
+        <TouchableOpacity
+          onPress={handleCta}
+          disabled={ctaBusy}
+          style={[styles.ctaButton, { backgroundColor: theme.colors.brand, opacity: ctaBusy ? 0.6 : 1 }]}
+        >
+          <Text style={[theme.typography.bodyStrong, { color: theme.colors.brandOn }]}>
+            {ctaBusy ? '…' : ctaLabel}
+          </Text>
         </TouchableOpacity>
       </BottomActionBar>
     </ScreenContainer>

@@ -2,7 +2,10 @@ import type { Discount, HomePromotion } from '@/types/entities';
 import { featuredCourseIds } from './courses.featured';
 import { medicalCourseIds } from './courses.medical';
 import { courseBundles } from './bundles';
+import { tests } from './tests';
 import { nextId } from './builder';
+
+const predictorGtTest = tests.find((t) => t.id === 'test_predictor_gt')!;
 
 function daysFromNowISO(days: number): string {
   const d = new Date();
@@ -43,6 +46,17 @@ export const discounts: Discount[] = [
     startDate: daysAgoISO(2),
     endDate: daysFromNowISO(10),
     usageCount: 15,
+    isActive: true,
+  },
+  {
+    id: 'discount_predictor_launch',
+    kind: 'percentage',
+    percentValue: 20,
+    courseIds: [],
+    testIds: [predictorGtTest.id],
+    startDate: daysAgoISO(1),
+    endDate: daysFromNowISO(14),
+    usageCount: 6,
     isActive: true,
   },
 ];

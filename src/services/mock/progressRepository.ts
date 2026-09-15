@@ -74,25 +74,37 @@ export const progressRepository: ProgressRepository = {
     return withLatency(summaries.filter((s) => s.completedLessonCount < s.totalLessonCount));
   },
   
-  // Phase 3: Topic progress (uses same LessonProgress model)
+  // Phase 3: Topic progress. A Topic derived from a Lesson (Topic.lessonId
+  // set) shares that Lesson's LessonProgress row — otherwise a student who
+  // studies via Subject/Chapter/Topic and one who studies via the linked
+  // Course/Module/Lesson would silently write to two different rows for what
+  // the entity model calls "the same content," and neither the course's
+  // aggregate progress nor the topic's own completion badge would ever see
+  // the other path's activity. Topics with no linked lesson keep using their
+  // own id as the key, same as before.
   async getTopicProgress(userId: UUID, topicId: UUID) {
     await mockDb.ready();
-    // Topics map to lessons in current schema; use lessonId as topicId
+    const topic = catalog.topics?.find((t) => t.id === topicId);
+    const key = topic?.lessonId ?? topicId;
     return withLatency(
-      mockDb.get('lessonProgress').find((p) => p.userId === userId && p.lessonId === topicId),
+      mockDb.get('lessonProgress').find((p) => p.userId === userId && p.lessonId === key),
       100,
     );
   },
-  
+
   async upsertTopicProgress(progress: LessonProgress) {
+    const topic = catalog.topics?.find((t) => t.id === progress.lessonId);
+    const resolved: LessonProgress = topic?.lessonId
+      ? { ...progress, lessonId: topic.lessonId, courseId: topic.courseId ?? progress.courseId }
+      : progress;
     await mockDb.mutate('lessonProgress', (current) => {
-      const idx = current.findIndex((p) => p.userId === progress.userId && p.lessonId === progress.lessonId);
-      if (idx === -1) return [...current, progress];
+      const idx = current.findIndex((p) => p.userId === resolved.userId && p.lessonId === resolved.lessonId);
+      if (idx === -1) return [...current, resolved];
       const next = [...current];
-      next[idx] = progress;
+      next[idx] = resolved;
       return next;
     });
-    return withLatency(progress, 100);
+    return withLatency(resolved, 100);
   },
   
   async getSubjectProgressSummary(userId: UUID, subjectId: UUID) {

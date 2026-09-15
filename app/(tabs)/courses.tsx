@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { CourseCard } from '@/components/CourseCard';
 import { FilterSheet } from '@/components/FilterSheet';
-import { Chip } from '@/components/Chip';
+import { CategoryPill, CATEGORY_PILL_HEIGHT } from '@/components/CategoryPill';
 import { Tappable } from '@/components/Tappable';
 import { BundleCard } from '@/components/BundleCard';
 import { BottomActionBar } from '@/components/BottomActionBar';
@@ -14,7 +14,7 @@ import { Celebration, type CelebrationConfig } from '@/components/Celebration';
 import { LoadingState, ErrorState, EmptyState } from '@/components/StateViews';
 import { useTheme } from '@/theme/useTheme';
 import { useTranslation } from '@/localization';
-import { useAsyncData } from '@/hooks/useAsyncData';
+import { useAsyncData, useRefetchOnFocus } from '@/hooks/useAsyncData';
 import { useAuthStore } from '@/store/authStore';
 import { services } from '@/services';
 import { getCourseAccessInfo, type CourseAccessInfo } from '@/utils/courseAccess';
@@ -50,6 +50,7 @@ export default function Courses() {
     const accessByCourseId = new Map(accessEntries);
     return { categories, courses, instructorNameById, subjects, accessByCourseId, bundles };
   }, [JSON.stringify(filters), user?.id]);
+  useRefetchOnFocus(refetch);
 
   const activeFilterCount = ['level', 'language', 'minRating'].filter((k) => (filters as Record<string, unknown>)[k] != null).length;
 
@@ -133,16 +134,35 @@ export default function Courses() {
         </TouchableOpacity>
       </View>
 
+      <Text style={[theme.typography.h2, { color: theme.colors.textPrimary, paddingHorizontal: 20, marginBottom: 10 }]}>
+        {t('explore.categories')}
+      </Text>
       <FlatList
         horizontal
         showsHorizontalScrollIndicator={false}
         data={data?.categories ?? []}
         keyExtractor={(c) => c.id}
+        style={styles.categoryRow}
         contentContainerStyle={styles.chipRow}
         ItemSeparatorComponent={() => <View style={{ width: theme.spacing.sm }} />}
+        ListHeaderComponent={
+          <CategoryPill
+            label={t('explore.allCategories')}
+            active={filters.categoryId == null}
+            onPress={() => setCategoryId(undefined)}
+          />
+        }
+        ListHeaderComponentStyle={{ marginRight: theme.spacing.sm }}
         renderItem={({ item }) => {
           const active = filters.categoryId === item.id;
-          return <Chip label={item.name} active={active} onPress={() => setCategoryId(active ? undefined : item.id)} />;
+          return (
+            <CategoryPill
+              label={item.name}
+              icon={item.icon}
+              active={active}
+              onPress={() => setCategoryId(active ? undefined : item.id)}
+            />
+          );
         }}
       />
 
@@ -152,6 +172,7 @@ export default function Courses() {
         <ErrorState message={error.message} onRetry={refetch} />
       ) : (
         <FlatList
+          style={styles.coursesList}
           data={data?.courses ?? []}
           keyExtractor={(c) => c.id}
           numColumns={2}
@@ -293,7 +314,9 @@ const styles = StyleSheet.create({
   filterButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   filterBadge: { position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   filterBadgeText: { color: '#fff', fontSize: 10, fontFamily: 'Inter_700Bold' },
-  chipRow: { paddingHorizontal: 20, paddingVertical: 14, gap: 8 },
+  categoryRow: { height: CATEGORY_PILL_HEIGHT + 28, flexGrow: 0 },
+  chipRow: { paddingHorizontal: 20, paddingVertical: 14, gap: 8, alignItems: 'center' },
+  coursesList: { flex: 1 },
   gridContent: { paddingHorizontal: 14, paddingBottom: 24 },
   gridRow: { justifyContent: 'space-between', paddingHorizontal: 6 },
   gridCell: { width: '49%', marginBottom: 14 },

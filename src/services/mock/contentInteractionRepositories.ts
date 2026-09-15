@@ -46,6 +46,13 @@ export const certificateRepository: CertificateRepository = {
     return withLatency(mockDb.get('certificates').filter((c) => c.userId === userId));
   },
   async issueCertificate(userId: UUID, courseId: UUID) {
+    await mockDb.ready();
+    // Idempotency guard: a re-fired completion callback (e.g. replaying the
+    // last lesson's video) must not mint a second certificate for a course
+    // already certified.
+    const existing = mockDb.get('certificates').find((c) => c.userId === userId && c.courseId === courseId);
+    if (existing) return withLatency(existing, 100);
+
     const course = catalog.courses.find((c) => c.id === courseId);
     const certificate: Certificate = {
       id: nextId('cert'),

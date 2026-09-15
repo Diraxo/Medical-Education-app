@@ -9,22 +9,22 @@ interface Props {
   /** Pre-discount price to show struck through, if this price reflects an active discount. */
   originalPrice?: DualPrice;
   size?: 'sm' | 'md';
+  /** 'inverse' is for placement on a dark/brand background (e.g. a promo banner) instead of a surface card. */
+  tone?: 'default' | 'inverse';
 }
 
-export function PriceTag({ price, originalPrice, size = 'md' }: Props) {
+export function PriceTag({ price, originalPrice, size = 'md', tone = 'default' }: Props) {
   const theme = useTheme();
   const fontSize = size === 'sm' ? 12 : 14;
+  const strikeColor = tone === 'inverse' ? 'rgba(255,255,255,0.75)' : theme.colors.textSecondary;
+  const priceColor = tone === 'inverse' ? '#FFFFFF' : theme.colors.textPrimary;
 
   return (
     <View style={styles.row}>
       {originalPrice ? (
-        <Text style={[styles.strike, { fontSize, color: theme.colors.textSecondary }]}>
-          {formatDualPrice(originalPrice)}
-        </Text>
+        <Text style={[styles.strike, { fontSize, color: strikeColor }]}>{formatDualPrice(originalPrice)}</Text>
       ) : null}
-      <Text style={{ fontSize, fontFamily: 'Inter_700Bold', color: theme.colors.textPrimary }}>
-        {formatDualPrice(price)}
-      </Text>
+      <Text style={{ fontSize, fontFamily: 'Inter_700Bold', color: priceColor }}>{formatDualPrice(price)}</Text>
     </View>
   );
 }

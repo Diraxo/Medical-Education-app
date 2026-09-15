@@ -8,6 +8,7 @@
     "@expo/vector-icons": "^15.1.1",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/slider": "5.2.0",
+    "@supabase/supabase-js": "^2.116.0",
     "babel-plugin-module-resolver": "^5.0.3",
     "babel-preset-expo": "^57.0.11",
     "expo": "~57.0.22",
@@ -27,11 +28,13 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-svg": "15.15.4",
+    "react-native-url-polyfill": "^4.0.0",
     "react-native-worklets": "0.10.1",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@types/react": "~19.2.4",
+    "react-refresh": "^0.14.2",
     "typescript": "~6.0.3"
   },
   "scripts": {

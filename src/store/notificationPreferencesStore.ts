@@ -7,6 +7,8 @@ interface NotificationPreferencesState {
   emailNotifications: boolean;
   setAllNotifications: (value: boolean) => void;
   setEmailNotifications: (value: boolean) => void;
+  /** Restores defaults on sign-out — this store is keyed device-wide, not per-student, so leaving a signed-out student's toggles in place would hand them to the next account on this device. */
+  reset: () => void;
 }
 
 /**
@@ -22,6 +24,7 @@ export const useNotificationPreferencesStore = create<NotificationPreferencesSta
       emailNotifications: true,
       setAllNotifications: (value) => set({ allNotifications: value }),
       setEmailNotifications: (value) => set({ emailNotifications: value }),
+      reset: () => set({ allNotifications: true, emailNotifications: true }),
     }),
     {
       name: 'learnora:notificationPreferences:v1',

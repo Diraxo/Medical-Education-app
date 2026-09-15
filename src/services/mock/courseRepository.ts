@@ -96,6 +96,10 @@ export const courseRepository: CourseRepository = {
       catalog.courses.filter((c) => c.examCategoryIds?.includes(examCategoryId) && c.status === 'published')
     );
   },
+
+  async getVideoSource(id: UUID) {
+    return withLatency(catalog.videoSources.find((v) => v.id === id));
+  },
 };
 
 export const taxonomyRepository: TaxonomyRepository = {

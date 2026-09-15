@@ -14,12 +14,12 @@ import { useQuizSessionStore } from '@/store/quizSessionStore';
 import { services } from '@/services';
 import { getTestAccessInfo } from '@/utils/testAccess';
 
-const TYPE_LABEL: Record<string, string> = {
-  video_based: 'Video Based Test',
-  predictive: 'Predictor',
-  practice: 'Practice',
-  mock: 'Mock Test',
-  live: 'Live Test',
+const TYPE_LABEL_KEY: Record<string, 'test.typeVideoBased' | 'test.typePredictive' | 'test.typePractice' | 'test.typeMock' | 'test.typeLive'> = {
+  video_based: 'test.typeVideoBased',
+  predictive: 'test.typePredictive',
+  practice: 'test.typePractice',
+  mock: 'test.typeMock',
+  live: 'test.typeLive',
 };
 
 const DEFAULT_FOOTER_HEIGHT = 84;
@@ -41,27 +41,32 @@ export default function TestDetailScreen() {
       user ? services.test.listAttempts(user.id, test.id) : Promise.resolve([]),
       getTestAccessInfo(user?.id, test),
     ]);
-    return { test, examCategory, lastAttempt: attempts[attempts.length - 1], access };
+    // Only a completed attempt counts as a real result — an `in_progress` row
+    // (written the moment a timed session starts) must not surface as a fake
+    // "Best score: 0%" or flip the CTA to "Retake" before the student has
+    // actually finished the test.
+    const completedAttempts = attempts.filter((a) => a.status !== 'in_progress');
+    return { test, examCategory, lastAttempt: completedAttempts[completedAttempts.length - 1], access };
   }, [id, user?.id]);
 
   if (loading) return (<ScreenContainer><LoadingState /></ScreenContainer>);
-  if (error || !data) return (<ScreenContainer><ErrorState message={error?.message ?? 'Test not found'} /></ScreenContainer>);
+  if (error || !data) return (<ScreenContainer><ErrorState message={error?.message ?? t('test.notFound')} /></ScreenContainer>);
 
   const { test, examCategory, lastAttempt, access } = data;
 
   const handleStart = async () => {
+    if (!user || purchasing) return;
     if (!access.hasAccess) {
-      if (!user) return;
       setPurchasing(true);
       try {
-        await services.purchase.purchase(user.id, 'test', test.id, test.pricing.price);
+        await services.test.purchaseTest(user.id, test.id);
+        refetch();
       } finally {
         setPurchasing(false);
       }
-      refetch();
       return;
     }
-    start({ mode: 'test', questionIds: test.questionIds, sourceId: test.id, title: test.title });
+    start({ mode: 'test', questionIds: test.questionIds, sourceId: test.id, title: test.title, durationSeconds: test.durationSeconds });
     router.push('/qbank/session');
   };
 
@@ -80,11 +85,11 @@ export default function TestDetailScreen() {
         ) : null}
 
         <View style={[styles.metaGrid, { backgroundColor: theme.colors.surfaceElevated }]}>
-          <MetaItem icon="document-text-outline" label="Type" value={TYPE_LABEL[test.type] ?? test.type} />
-          <MetaItem icon="help-circle-outline" label="Questions" value={String(test.questionIds.length)} />
-          <MetaItem icon="time-outline" label="Duration" value={`${Math.round(test.durationSeconds / 60)} min`} />
+          <MetaItem icon="document-text-outline" label={t('test.metaType')} value={t(TYPE_LABEL_KEY[test.type] ?? 'test.typePractice')} />
+          <MetaItem icon="help-circle-outline" label={t('test.metaQuestions')} value={String(test.questionCount ?? test.questionIds.length)} />
+          <MetaItem icon="time-outline" label={t('test.metaDuration')} value={`${Math.round(test.durationSeconds / 60)} ${t('common.minutes')}`} />
           {test.passingScorePercent != null ? (
-            <MetaItem icon="checkmark-done-outline" label="Passing score" value={`${test.passingScorePercent}%`} />
+            <MetaItem icon="checkmark-done-outline" label={t('test.metaPassingScore')} value={`${test.passingScorePercent}%`} />
           ) : null}
         </View>
 
@@ -101,14 +106,14 @@ export default function TestDetailScreen() {
           <View style={[styles.resultBanner, { backgroundColor: theme.colors.success + '18' }]}>
             <Ionicons name="ribbon-outline" size={18} color={theme.colors.success} />
             <Text style={[theme.typography.bodyStrong, { color: theme.colors.textPrimary, marginLeft: 8 }]}>
-              Best score: {lastAttempt.scorePercent}%
+              {t('test.bestScore', { percent: lastAttempt.scorePercent })}
             </Text>
           </View>
         ) : null}
 
-        <Text style={[theme.typography.h2, { color: theme.colors.textPrimary, marginTop: 24, marginBottom: 8 }]}>Instructions</Text>
+        <Text style={[theme.typography.h2, { color: theme.colors.textPrimary, marginTop: 24, marginBottom: 8 }]}>{t('test.instructionsTitle')}</Text>
         <Text style={[theme.typography.body, { color: theme.colors.textPrimary, lineHeight: 21 }]}>
-          Answer each question and move to the next using the Next button. Your score and full explanations are shown once you submit the last question.
+          {t('test.instructionsBody')}
         </Text>
       </ScrollView>
 
@@ -129,7 +134,7 @@ export default function TestDetailScreen() {
         ) : (
           <TouchableOpacity onPress={handleStart} style={[styles.startButton, { backgroundColor: theme.colors.brand }]}>
             <Text style={[theme.typography.bodyStrong, { color: theme.colors.brandOn }]}>
-              {lastAttempt ? 'Retake Test' : 'Start Test'}
+              {lastAttempt ? t('test.retakeTest') : t('test.startTest')}
             </Text>
           </TouchableOpacity>
         )}

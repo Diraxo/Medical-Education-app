@@ -119,6 +119,12 @@ export default function SignIn() {
             <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 6, textAlign: 'center' }]}>
               student@example.com / password
             </Text>
+            <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 10, textAlign: 'center' }]}>
+              New learner demo (no purchases yet):
+            </Text>
+            <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 6, textAlign: 'center' }]}>
+              newlearner@example.com / password
+            </Text>
           </View>
         </View>
       </ScrollView>

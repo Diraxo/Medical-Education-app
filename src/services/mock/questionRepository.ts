@@ -78,4 +78,8 @@ export const questionRepository: QuestionRepository = {
       )
     );
   },
+
+  async listChoicesForQuestion(questionId: UUID) {
+    return withLatency((catalog.choices ?? []).filter((c) => c.questionId === questionId));
+  },
 };

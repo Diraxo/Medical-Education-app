@@ -15,7 +15,6 @@ import { useTranslation } from '@/localization';
 import { useAuthStore } from '@/store/authStore';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { services } from '@/services';
-import { catalog } from '@/services/mock/db';
 import { isAnswerCorrect, scoreQuestionSet } from '@/utils/questionScoring';
 import type { Lesson, Module, Resource, Question, AnswerChoice, Quiz, LessonProgress, QuizAttempt, Note } from '@/types/entities';
 
@@ -47,18 +46,17 @@ export default function LearningPlayer() {
     const lesson = await services.course.getLesson(lessonId);
     if (!lesson) return undefined;
 
-    const [course, modules, resources, progress, instructors, quiz] = await Promise.all([
+    const [course, modules, resources, progress, instructors, quiz, videoSource] = await Promise.all([
       services.course.getCourse(lesson.courseId),
       services.course.listModules(lesson.courseId),
       services.course.listResources(lesson.id),
       user ? services.progress.getLessonProgress(user.id, lesson.id) : Promise.resolve(undefined),
       services.instructor.listInstructors(),
       lesson.quizId ? services.quiz.getQuiz(lesson.quizId) : Promise.resolve(undefined),
+      lesson.videoSourceId ? services.course.getVideoSource(lesson.videoSourceId) : Promise.resolve(undefined),
     ]);
 
     if (!course) return undefined;
-
-    const videoSource = lesson.videoSourceId ? catalog.videoSources.find((v) => v.id === lesson.videoSourceId) : undefined;
     const modulesWithLessons: Array<Module & { lessons: Lesson[] }> = await Promise.all(
       modules.map(async (m) => ({ ...m, lessons: await services.course.listLessons(m.id) })),
     );
@@ -111,14 +109,13 @@ export default function LearningPlayer() {
     };
     await services.progress.upsertLessonProgress(progress);
 
-    // Check if all lessons in course are now completed
-    const allLessons = data.modules.flatMap((m) => m.lessons);
-    const allOthersCompleted = allLessons.every(
-      (l) => l.id === data.lesson.id || data.completedLessonIds.has(l.id),
-    );
+    // Re-read the just-updated course summary (rather than the
+    // `completedLessonIds` snapshot from the last fetch, which doesn't yet
+    // include this lesson) so certificate issuance reflects real completion.
+    const summary = await services.progress.getCourseProgressSummary(user.id, data.course.id);
+    const courseCompleted = summary.totalLessonCount > 0 && summary.completedLessonCount === summary.totalLessonCount;
 
-    // If all lessons are complete, issue certificate
-    if (allOthersCompleted) {
+    if (courseCompleted) {
       await services.certificate.issueCertificate(user.id, data.course.id);
       setCelebration({
         icon: 'ribbon',
@@ -428,10 +425,12 @@ function QuizRenderer({
   useEffect(() => {
     (async () => {
       const qs = await services.quiz.listQuestions(quiz.id);
-      const withChoices = qs.map((q) => ({
-        ...q,
-        choices: catalog.choices.filter((c) => q.choiceIds.includes(c.id)),
-      }));
+      const withChoices = await Promise.all(
+        qs.map(async (q) => ({
+          ...q,
+          choices: await services.question.listChoicesForQuestion(q.id),
+        })),
+      );
       setQuestions(withChoices);
     })();
   }, [quiz.id]);

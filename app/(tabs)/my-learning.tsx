@@ -9,7 +9,7 @@ import { LoadingState, ErrorState } from '@/components/StateViews';
 import { useTheme } from '@/theme/useTheme';
 import { useTranslation } from '@/localization';
 import { useAuthStore } from '@/store/authStore';
-import { useAsyncData } from '@/hooks/useAsyncData';
+import { useAsyncData, useRefetchOnFocus } from '@/hooks/useAsyncData';
 import { services } from '@/services';
 import type { Course } from '@/types/entities';
 
@@ -51,6 +51,7 @@ export default function MyLearning() {
 
     return { inProgress, completed, progressByCourseId, hasAnyEnrollment: activeEnrollments.length > 0 };
   }, [user?.id]);
+  useRefetchOnFocus(refetch);
 
   const sections: { key: SectionKey; label: string; courses: Course[] }[] = [
     { key: 'inProgress', label: t('myLearning.inProgress'), courses: data?.inProgress ?? [] },

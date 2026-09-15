@@ -15,7 +15,9 @@ interface QuestionSessionState {
   questionIds: UUID[];
   sourceId?: UUID; // testId or customModuleId, when applicable
   title?: string;
-  start: (args: { mode: QuestionSessionMode; questionIds: UUID[]; sourceId?: UUID; title?: string }) => void;
+  /** Only set for a timed Test session — drives the countdown in app/qbank/session.tsx. */
+  durationSeconds?: number;
+  start: (args: { mode: QuestionSessionMode; questionIds: UUID[]; sourceId?: UUID; title?: string; durationSeconds?: number }) => void;
   clear: () => void;
 }
 
@@ -24,6 +26,14 @@ export const useQuizSessionStore = create<QuestionSessionState>((set) => ({
   questionIds: [],
   sourceId: undefined,
   title: undefined,
-  start: (args) => set({ mode: args.mode, questionIds: args.questionIds, sourceId: args.sourceId, title: args.title }),
-  clear: () => set({ mode: null, questionIds: [], sourceId: undefined, title: undefined }),
+  durationSeconds: undefined,
+  start: (args) =>
+    set({
+      mode: args.mode,
+      questionIds: args.questionIds,
+      sourceId: args.sourceId,
+      title: args.title,
+      durationSeconds: args.durationSeconds,
+    }),
+  clear: () => set({ mode: null, questionIds: [], sourceId: undefined, title: undefined, durationSeconds: undefined }),
 }));

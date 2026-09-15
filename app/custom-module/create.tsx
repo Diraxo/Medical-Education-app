@@ -9,6 +9,7 @@ import { useTheme } from '@/theme/useTheme';
 import { useAuthStore } from '@/store/authStore';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { services } from '@/services';
+import { getSubjectAccessInfo } from '@/utils/subjectAccess';
 import type { CustomModule } from '@/types/entities';
 
 export default function CreateCustomModuleScreen() {
@@ -20,7 +21,15 @@ export default function CreateCustomModuleScreen() {
   const [limit, setLimit] = useState(10);
   const [saving, setSaving] = useState(false);
 
-  const { data, loading, error } = useAsyncData(async () => services.subject.listSubjects(), []);
+  // Subjects are purchasable products; a saved Custom Module must not be a
+  // back door into a paid subject's full question pool for a student who
+  // hasn't purchased it (see the same guard in app/qbank/index.tsx).
+  const { data, loading, error } = useAsyncData(async () => {
+    const subjects = await services.subject.listSubjects();
+    const accessList = await Promise.all(subjects.map((s) => getSubjectAccessInfo(user?.id, s)));
+    const accessibleSubjectIds = new Set(subjects.filter((_, i) => accessList[i].hasAccess).map((s) => s.id));
+    return { subjects, accessibleSubjectIds };
+  }, [user?.id]);
 
   const filters = useMemo(
     () => ({ subjectIds: subjectId ? [subjectId] : undefined, difficulty, limit }),
@@ -28,12 +37,13 @@ export default function CreateCustomModuleScreen() {
   );
 
   const { data: matched } = useAsyncData(async () => services.question.listQuestions(filters), [JSON.stringify(filters)]);
+  const isSelectedSubjectAccessible = !subjectId || !data || data.accessibleSubjectIds.has(subjectId);
 
   if (loading) return (<ScreenContainer><LoadingState /></ScreenContainer>);
   if (error || !data) return (<ScreenContainer><ErrorState message={error?.message} /></ScreenContainer>);
 
   const handleSave = async () => {
-    if (!user || !matched || matched.length === 0) return;
+    if (!user || !matched || matched.length === 0 || !isSelectedSubjectAccessible) return;
     setSaving(true);
     const module: CustomModule = {
       id: `module_${Date.now()}`,
@@ -71,10 +81,17 @@ export default function CreateCustomModuleScreen() {
         <Text style={[theme.typography.bodyStrong, { color: theme.colors.textPrimary, marginTop: 20, marginBottom: 10 }]}>Subject</Text>
         <View style={styles.chipRow}>
           <Chip label="Any" active={!subjectId} onPress={() => setSubjectId(undefined)} />
-          {data.map((s) => (
-            <Chip key={s.id} label={s.name} active={subjectId === s.id} onPress={() => setSubjectId(subjectId === s.id ? undefined : s.id)} />
-          ))}
+          {data.subjects
+            .filter((s) => data.accessibleSubjectIds.has(s.id))
+            .map((s) => (
+              <Chip key={s.id} label={s.name} active={subjectId === s.id} onPress={() => setSubjectId(subjectId === s.id ? undefined : s.id)} />
+            ))}
         </View>
+        {!isSelectedSubjectAccessible ? (
+          <Text style={[theme.typography.caption, { color: theme.colors.danger, marginTop: 8 }]}>
+            You don't have access to this subject yet — purchase it to build a module from its questions.
+          </Text>
+        ) : null}
 
         <Text style={[theme.typography.bodyStrong, { color: theme.colors.textPrimary, marginTop: 20, marginBottom: 10 }]}>Difficulty</Text>
         <View style={styles.chipRow}>
@@ -102,8 +119,8 @@ export default function CreateCustomModuleScreen() {
       <BottomActionBar>
         <TouchableOpacity
           onPress={handleSave}
-          disabled={saving || !matched || matched.length === 0}
-          style={[styles.saveButton, { backgroundColor: theme.colors.brand, opacity: !matched || matched.length === 0 ? 0.5 : 1 }]}
+          disabled={saving || !matched || matched.length === 0 || !isSelectedSubjectAccessible}
+          style={[styles.saveButton, { backgroundColor: theme.colors.brand, opacity: !matched || matched.length === 0 || !isSelectedSubjectAccessible ? 0.5 : 1 }]}
         >
           <Text style={[theme.typography.bodyStrong, { color: theme.colors.brandOn }]}>{saving ? 'Saving…' : 'Save Module'}</Text>
         </TouchableOpacity>

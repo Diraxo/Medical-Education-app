@@ -308,15 +308,24 @@ export interface Test {
   title: string;
   description?: string;
   type: TestType;                      // video_based, predictive, practice, mock, live
-  questionIds: UUID[];                 // Direct references to Question entities (unified model)
+  questionIds: UUID[];                 // Direct references to Question entities (unified model);
+                                        // RLS-gated — [] for a catalog-visible but unpurchased paid test.
+                                        // Runner/scoring code must use this; display code should prefer questionCount.
   durationSeconds: number;
-  /**
-   * Question count is ALWAYS derived from questionIds.length — never
-   * hardcoded/duplicated in a separate field (client requirement: the
-   * owner/instructor configures the question set, and the app must reflect
-   * exactly that configuration).
-   */
   pricing: PricingInfo;
+  /**
+   * Catalog-safe question count, distinct from `questionIds.length`. A
+   * published-but-unpurchased paid test is catalog-visible, but its actual
+   * question content stays access-gated (RLS: has_test_access) — so
+   * `questionIds` for that test is legitimately `[]` while `questionCount`
+   * still reflects the real "N questions" catalog metadata. For a test the
+   * caller has full access to, the two should normally agree
+   * (`questionCount === questionIds.length`). Backend-populated only
+   * (Supabase repository via the `test_question_count` RPC — see
+   * 022_test_catalog_visibility.sql); the mock repository leaves it
+   * undefined and callers fall back to questionIds.length.
+   */
+  questionCount?: number;
   passingScorePercent?: number;
   scheduledStartAt?: ISODateString;    // For live/upcoming tests
   scheduledEndAt?: ISODateString;
@@ -342,6 +351,28 @@ export interface TestAttempt {
   completedAt?: ISODateString;
   durationSeconds?: number;            // Actual time taken
   status: TestAttemptStatus;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+/**
+ * A QBank practice session's result. Deliberately separate from `TestAttempt`
+ * (which requires `testId`/`examCategoryId`) — QBank practice has neither a
+ * Test nor a guaranteed single ExamCategory behind it, so reusing TestAttempt
+ * would mean faking those fields. Reuses the same unified `Question` model
+ * and the same scoring engine (questionScoring.ts) as every other attempt
+ * type; only the record shape differs.
+ */
+export interface QBankAttempt {
+  id: UUID;
+  userId: UUID;
+  questionIds: UUID[];
+  answeredChoiceIdByQuestionId: Record<UUID, UUID>;
+  scorePercent: number;
+  correctCount: number;
+  totalCount: number;
+  startedAt: ISODateString;
+  completedAt?: ISODateString;
   createdAt: ISODateString;
   updatedAt: ISODateString;
 }
@@ -663,6 +694,8 @@ export interface Discount {
   /** Independent ETB/USD amounts to subtract, used when kind === 'fixed'. */
   fixedValue?: DualPrice;
   courseIds: UUID[];
+  /** Optional — lets an admin-defined discount also target eligible Tests, without a separate discount system. */
+  testIds?: UUID[];
   startDate: ISODateString;
   endDate: ISODateString;
   usageLimit?: number;
@@ -675,6 +708,46 @@ export interface Recommendation {
   courseId: UUID;
   reason: string;
   score: number; // 0-1, higher = stronger match
+}
+
+// ---------------------------------------------------------------------------
+// Question of the Day (Phase 3C-3): admin schedules an existing unified
+// Question to appear on Home for a given date window. This is a schedule
+// record only — it never duplicates the Question model itself.
+// ---------------------------------------------------------------------------
+
+export interface HomeQuestionOfDay {
+  id: UUID;
+  questionId: UUID;
+  startsAt: ISODateString;
+  endsAt: ISODateString;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+/**
+ * One answer per student per HomeQuestionOfDay window — enforced by the
+ * (userId, questionOfDayId) pair rather than a synthetic date key, since
+ * each HomeQuestionOfDay row already IS a day window by construction.
+ */
+export interface QuestionOfDayAttempt {
+  id: UUID;
+  userId: UUID;
+  questionOfDayId: UUID;
+  questionId: UUID;
+  selectedChoiceId: UUID;
+  isCorrect: boolean;
+  answeredAt: ISODateString;
+}
+
+/** Real, computed weekly learning stats for Home's Learning Summary card — never fabricated. */
+export interface WeeklyLearningSummary {
+  lessonsCompleted: number;
+  questionsAnswered: number;
+  accuracyPercent: number;
+  currentStreakDays: number;
+  rangeStart: ISODateString;
+  rangeEnd: ISODateString;
 }
 
 // ---------------------------------------------------------------------------
@@ -704,6 +777,12 @@ export interface AppNotification {
 // Gamification
 // ---------------------------------------------------------------------------
 
+/**
+ * @deprecated superseded by StreakRepository.getStreakSummary, which computes
+ * this from real activity records (LessonProgress/QuizAttempt/TestAttempt/
+ * QuestionOfDayAttempt). This field is still seeded for narrative consistency
+ * but must not be read directly by any screen — see src/utils/streak.ts.
+ */
 export interface StreakSummary {
   currentStreakDays: number;
   longestStreakDays: number;
@@ -731,4 +810,52 @@ export interface UserAchievement {
   userId: UUID;
   achievementId: UUID;
   earnedAt: ISODateString;
+}
+
+// ---------------------------------------------------------------------------
+// Offline downloads — Phase A foundation.
+//
+// This is metadata-and-lifecycle only: nothing in the app yet moves real
+// bytes to disk. `targetId` deliberately points at the actual downloadable
+// artifact (a VideoSource or a Resource), never at the Lesson that merely
+// references it — a Lesson can share the same VideoSource/Resource with a
+// derived Topic (see the Module/Chapter reconciliation note above `Module`),
+// and there is exactly one physical file for both to share.
+//
+// Ownership split (kept deliberate — see DownloadRepository doc): the device
+// is the authority for "do I physically have this file" (this table); the
+// backend/Purchase ledger remains the sole authority for "am I entitled to
+// it." This repository never grants access — it only tracks local copies of
+// content the student already owns.
+// ---------------------------------------------------------------------------
+
+export type DownloadTargetType = 'lesson_video' | 'resource';
+export type DownloadStatus = 'queued' | 'downloading' | 'paused' | 'completed' | 'failed' | 'cancelled';
+
+export interface DownloadRecord {
+  id: UUID;
+  userId: UUID;
+  /** Denormalized for grouping/storage breakdown by course — not itself the ownership key. */
+  courseId: UUID;
+  targetType: DownloadTargetType;
+  /** VideoSource.id when targetType === 'lesson_video'; Resource.id when 'resource'. */
+  targetId: UUID;
+  status: DownloadStatus;
+  /** Recorded at queue time from the catalog's known size. Phase C fetches/refines this for real. */
+  totalBytes: number;
+  bytesDownloaded: number;
+  /** Set only by `markCompleted`. This phase never calls it with a real file — always undefined until Phase C exists. */
+  localUri?: string;
+  failureReason?: string;
+  queuedAt: ISODateString;
+  updatedAt: ISODateString;
+  completedAt?: ISODateString;
+}
+
+/** Computed, never stored — see DownloadRepository.getStorageUsage. */
+export interface DownloadStorageUsage {
+  userId: UUID;
+  usedBytes: number;
+  completedCount: number;
+  byCourse: Record<UUID, number>;
 }

@@ -8,7 +8,7 @@ import { Tappable } from '@/components/Tappable';
 import { useTheme } from '@/theme/useTheme';
 import { useTranslation } from '@/localization';
 import { useAuthStore } from '@/store/authStore';
-import { useAsyncData } from '@/hooks/useAsyncData';
+import { useAsyncData, useRefetchOnFocus } from '@/hooks/useAsyncData';
 import { useThemeStore } from '@/store/themeStore';
 import { useLocaleStore } from '@/localization';
 import { useNotificationPreferencesStore } from '@/store/notificationPreferencesStore';
@@ -29,16 +29,18 @@ export default function Profile() {
   const setEmailNotifications = useNotificationPreferencesStore((s) => s.setEmailNotifications);
   const [settingsOpen, setSettingsOpen] = useState<string | null>(null);
 
-  const { data, loading, error } = useAsyncData(async () => {
+  const { data, loading, error, refetch } = useAsyncData(async () => {
     if (!user) return undefined;
-    const [enrollments, inProgress, certificates, achievements] = await Promise.all([
+    const [enrollments, inProgress, certificates, achievements, streak] = await Promise.all([
       services.enrollment.listEnrollments(user.id),
       services.progress.listInProgressCourses(user.id),
       services.certificate.listCertificates(user.id),
       services.achievement.listUserAchievements(user.id),
+      services.streak.getStreakSummary(user.id),
     ]);
-    return { enrollments, inProgress, certificates, achievements };
+    return { enrollments, inProgress, certificates, achievements, streak };
   }, [user?.id]);
+  useRefetchOnFocus(refetch);
 
   if (!user) {
     return (
@@ -49,6 +51,7 @@ export default function Profile() {
   }
 
   if (loading) return (<ScreenContainer><LoadingState /></ScreenContainer>);
+  if (error) return (<ScreenContainer><ErrorState message={error.message} onRetry={refetch} /></ScreenContainer>);
 
   return (
     <ScreenContainer>
@@ -64,11 +67,11 @@ export default function Profile() {
           )}
           <Text style={[theme.typography.h1, { color: theme.colors.textPrimary, marginTop: 12 }]}>{user.name}</Text>
           <Text style={[theme.typography.caption, { color: theme.colors.textSecondary, marginTop: 2 }]}>{user.email}</Text>
-          {user.streak.currentStreakDays > 0 ? (
+          {data && data.streak.currentStreakDays > 0 ? (
             <View style={[styles.streakPill, { backgroundColor: theme.colors.gold + '20' }]}>
               <Text style={{ fontSize: 14 }}>🔥</Text>
               <Text style={[theme.typography.bodyStrong, { color: theme.colors.gold, marginLeft: 4 }]}>
-                {user.streak.currentStreakDays} day streak
+                {data.streak.currentStreakDays} {t('streak.days')}
               </Text>
             </View>
           ) : null}
@@ -272,7 +275,7 @@ function GroupRow({
       ) : (
         <>
           {value && <Text style={[theme.typography.body, { color: theme.colors.textSecondary, marginRight: 6 }]}>{value}</Text>}
-          <Ionicons name="chevron-forward" size={17} color={theme.colors.textSecondary} />
+          {onPress && <Ionicons name="chevron-forward" size={17} color={theme.colors.textSecondary} />}
         </>
       )}
     </TouchableOpacity>

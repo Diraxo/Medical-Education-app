@@ -1,5 +1,6 @@
 import type {
   Achievement,
+  AnswerChoice,
   AppNotification,
   Bookmark,
   BundlePurchase,
@@ -11,10 +12,15 @@ import type {
   CourseProgressSummary,
   CustomModule,
   Discount,
+  DownloadRecord,
+  DownloadStatus,
+  DownloadStorageUsage,
+  DownloadTargetType,
   DualPrice,
   Enrollment,
   ExamCategory,
   HomePromotion,
+  HomeQuestionOfDay,
   Instructor,
   Lesson,
   LessonProgress,
@@ -22,12 +28,15 @@ import type {
   Note,
   Purchase,
   PurchasableItemType,
+  QBankAttempt,
   Question,
+  QuestionOfDayAttempt,
   Quiz,
   QuizAttempt,
   Recommendation,
   Resource,
   Review,
+  StreakSummary,
   Student,
   Subject,
   Subcategory,
@@ -36,7 +45,9 @@ import type {
   Topic,
   UUID,
   UserAchievement,
+  WeeklyLearningSummary,
 } from '@/types/entities';
+import type { VideoSource } from '@/types/video';
 
 /**
  * Every repository below is an interface only. `services/mock/*` provides the
@@ -70,6 +81,9 @@ export interface CourseRepository {
   // Phase 3: Medical education links
   listCoursesForSubject(subjectId: UUID): Promise<Course[]>;
   listCoursesForExam(examCategoryId: UUID): Promise<Course[]>;
+
+  /** Resolves a Lesson's `videoSourceId` to its `VideoSource` row (the input to `VideoResolver.resolvePlaybackUri`). */
+  getVideoSource(id: UUID): Promise<VideoSource | undefined>;
 }
 
 export interface SubjectRepository {
@@ -103,6 +117,7 @@ export interface QuestionRepository {
   listQuestionsForTest(testId: UUID): Promise<Question[]>;
   listQuestionsForTopic(topicId: UUID): Promise<Question[]>;
   listQuestionsForExam(examCategoryId: UUID): Promise<Question[]>;
+  listChoicesForQuestion(questionId: UUID): Promise<AnswerChoice[]>;
 }
 
 export interface ExamCategoryRepository {
@@ -119,9 +134,26 @@ export interface TestRepository {
   getTest(id: UUID): Promise<Test | undefined>;
   listUpcomingTests(): Promise<Test[]>;
   listLiveTests(): Promise<Test[]>;
+  /** Upsert by `attempt.id` — lets a session write an `in_progress` row at start and replace it with the final result on submit. */
   submitTestAttempt(attempt: TestAttempt): Promise<TestAttempt>;
   listAttempts(userId: UUID, testId?: UUID): Promise<TestAttempt[]>;
   getAttempt(id: UUID): Promise<TestAttempt | undefined>;
+  /**
+   * Creates the Purchase ledger row for a paid test, resolving any active
+   * Discount that targets it first (mirrors EnrollmentRepository.purchaseCourse).
+   * Idempotent: returns the existing Purchase if the student already owns
+   * the test rather than creating a duplicate row.
+   */
+  purchaseTest(userId: UUID, testId: UUID): Promise<Purchase>;
+}
+
+/**
+ * QBank practice results (Phase 3 Tests/Quiz audit). Kept separate from
+ * TestRepository/TestAttempt — see the QBankAttempt type doc for why.
+ */
+export interface QBankAttemptRepository {
+  submitAttempt(attempt: QBankAttempt): Promise<QBankAttempt>;
+  listAttempts(userId: UUID): Promise<QBankAttempt[]>;
 }
 
 export interface CustomModuleRepository {
@@ -157,6 +189,55 @@ export interface BundleRepository {
   getBundle(id: UUID): Promise<CourseBundle | undefined>;
   purchaseBundle(studentId: UUID, bundleId: UUID, courseIds: UUID[]): Promise<BundlePurchase>;
   listBundlePurchases(studentId: UUID): Promise<BundlePurchase[]>;
+}
+
+/**
+ * Offline downloads — Phase A foundation. Tracks WHICH lesson videos/
+ * resources a student has asked to keep offline and their download
+ * lifecycle, as local, user-scoped metadata only. Nothing in this phase
+ * fetches or writes a real file: `status` only ever reaches `completed` or
+ * `localUri` gets set if some other layer calls `markCompleted` explicitly,
+ * which nothing does yet. Phase C plugs real fetching into this exact
+ * contract (driving `updateProgress`/`markCompleted`/`markFailed` from an
+ * actual filesystem task) — the UI and every other repository never change.
+ *
+ * The device is the authority for "do I have this file"; the backend
+ * (Purchase/Enrollment) stays the sole authority for "am I entitled to it."
+ * Every method below is keyed by `userId` so one signed-in student's rows
+ * are never visible to another — see `pauseActiveDownloads` for how sign-out
+ * is handled without deleting anything.
+ */
+export interface DownloadRepository {
+  listDownloads(userId: UUID, filters?: { courseId?: UUID; status?: DownloadStatus }): Promise<DownloadRecord[]>;
+  getDownload(userId: UUID, targetType: DownloadTargetType, targetId: UUID): Promise<DownloadRecord | undefined>;
+  /** Creates a `queued` record, or resets an existing `failed`/`cancelled` one back to `queued`. A no-op returning the existing row if it's already queued/downloading/completed. */
+  queueDownload(params: {
+    userId: UUID;
+    courseId: UUID;
+    targetType: DownloadTargetType;
+    targetId: UUID;
+    totalBytes: number;
+  }): Promise<DownloadRecord>;
+  markDownloading(id: UUID): Promise<DownloadRecord>;
+  updateProgress(id: UUID, bytesDownloaded: number): Promise<DownloadRecord>;
+  markCompleted(id: UUID, localUri: string): Promise<DownloadRecord>;
+  markFailed(id: UUID, reason: string): Promise<DownloadRecord>;
+  pauseDownload(id: UUID): Promise<DownloadRecord>;
+  resumeDownload(id: UUID): Promise<DownloadRecord>;
+  cancelDownload(id: UUID): Promise<void>;
+  /** Deletes a completed/failed/cancelled row's metadata (the UI's "remove download" action) — not for stopping an in-flight one, use cancelDownload/pauseDownload for that. */
+  removeDownload(id: UUID): Promise<void>;
+  getStorageUsage(userId: UUID): Promise<DownloadStorageUsage>;
+  /**
+   * Called on sign-out. Nothing actually keeps fetching bytes in the
+   * background on this device, so a `queued`/`downloading` row left as-is
+   * would silently claim progress that stopped the moment the session
+   * ended. Moves those rows to `paused` — never deletes anything — so the
+   * same account resuming later can pick up where it left off, while a
+   * different account signing in on this device never sees them (every read
+   * above is already filtered by userId).
+   */
+  pauseActiveDownloads(userId: UUID): Promise<void>;
 }
 
 export interface TaxonomyRepository {
@@ -239,4 +320,29 @@ export interface AuthRepository {
   signIn(email: string, password: string): Promise<Student>;
   signOut(): Promise<void>;
   getCurrentUser(): Promise<Student | undefined>;
+}
+
+/**
+ * Real learning-streak computation (Phase 3C-3) — derived from actual
+ * qualifying activity records (lesson completions, quiz/test/QOTD attempts),
+ * never from the static Student.streak seed field. See src/utils/streak.ts.
+ */
+export interface StreakRepository {
+  getStreakSummary(userId: UUID): Promise<StreakSummary>;
+}
+
+/** Real, computed weekly stats for Home's Learning Summary card. */
+export interface LearningSummaryRepository {
+  getWeeklySummary(userId: UUID): Promise<WeeklyLearningSummary>;
+}
+
+/**
+ * Admin-scheduled Question of the Day (Phase 3C-3). References the existing
+ * unified Question model — never a separate question entity.
+ */
+export interface QuestionOfDayRepository {
+  /** Undefined when no HomeQuestionOfDay is currently active — Home hides the section. */
+  getActiveQuestionOfTheDay(): Promise<HomeQuestionOfDay | undefined>;
+  getAttemptForToday(userId: UUID, questionOfDayId: UUID): Promise<QuestionOfDayAttempt | undefined>;
+  submitAttempt(attempt: QuestionOfDayAttempt): Promise<QuestionOfDayAttempt>;
 }

@@ -1,7 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Student } from '@/types/entities';
 import type { AuthRepository } from '@/services/api/repositories';
-import { DEMO_STUDENT_EMAIL, DEMO_STUDENT_PASSWORD } from '@/data/seed/students';
+import {
+  DEMO_NEW_STUDENT_EMAIL,
+  DEMO_NEW_STUDENT_PASSWORD,
+  DEMO_STUDENT_EMAIL,
+  DEMO_STUDENT_PASSWORD,
+} from '@/data/seed/students';
 import { mockDb, withLatency } from './db';
 
 const SESSION_KEY = 'learnora:mock-session:v1';
@@ -11,10 +16,13 @@ export const authRepository: AuthRepository = {
     await mockDb.ready();
     const normalizedEmail = email.trim().toLowerCase();
 
-    // Only the seeded demo account has a working mock credential check —
+    // Only the seeded demo accounts have a working mock credential check —
     // this must never be wired to a real authentication provider.
-    if (normalizedEmail !== DEMO_STUDENT_EMAIL || password !== DEMO_STUDENT_PASSWORD) {
-      throw new Error('Invalid email or password. Try the demo account shown below.');
+    const isValidDemoAccount =
+      (normalizedEmail === DEMO_STUDENT_EMAIL && password === DEMO_STUDENT_PASSWORD) ||
+      (normalizedEmail === DEMO_NEW_STUDENT_EMAIL && password === DEMO_NEW_STUDENT_PASSWORD);
+    if (!isValidDemoAccount) {
+      throw new Error('Invalid email or password. Try one of the demo accounts shown below.');
     }
 
     const student = mockDb.get('students').find((s) => s.email.toLowerCase() === normalizedEmail);

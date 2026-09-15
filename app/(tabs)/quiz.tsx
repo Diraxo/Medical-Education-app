@@ -7,7 +7,7 @@ import { LoadingState, ErrorState, EmptyState } from '@/components/StateViews';
 import { Tappable } from '@/components/Tappable';
 import { useTheme } from '@/theme/useTheme';
 import { useAuthStore } from '@/store/authStore';
-import { useAsyncData } from '@/hooks/useAsyncData';
+import { useAsyncData, useRefetchOnFocus } from '@/hooks/useAsyncData';
 import { services } from '@/services';
 import type { CustomModule, Test, TestAttempt } from '@/types/entities';
 
@@ -24,10 +24,19 @@ export default function QuizHub() {
       services.test.listUpcomingTests(),
     ]);
     const testById = new Map(tests.map((t) => [t.id, t]));
-    const recent = [...attempts].sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? '')).reverse().slice(0, 5);
-    const avgScore = attempts.length === 0 ? 0 : Math.round(attempts.reduce((sum, a) => sum + a.scorePercent, 0) / attempts.length);
-    return { recent, customModules, testById, avgScore, attemptCount: attempts.length, upcomingCount: upcomingTests.length };
+    // Exclude `in_progress` rows (written the moment a timed test session
+    // starts, before any question is answered) — an abandoned/still-running
+    // test isn't a real result and must not drag down the average score or
+    // clutter "Recent Attempts" with a fake 0%.
+    const completedAttempts = attempts.filter((a) => a.status !== 'in_progress');
+    const recent = [...completedAttempts].sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? '')).reverse().slice(0, 5);
+    const avgScore =
+      completedAttempts.length === 0
+        ? 0
+        : Math.round(completedAttempts.reduce((sum, a) => sum + a.scorePercent, 0) / completedAttempts.length);
+    return { recent, customModules, testById, avgScore, attemptCount: completedAttempts.length, upcomingCount: upcomingTests.length };
   }, [user?.id]);
+  useRefetchOnFocus(refetch);
 
   if (loading) return (<ScreenContainer><LoadingState /></ScreenContainer>);
   if (error || !data) return (<ScreenContainer><ErrorState message={error?.message} onRetry={refetch} /></ScreenContainer>);

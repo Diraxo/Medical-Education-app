@@ -5,10 +5,13 @@ import type {
   BundlePurchase,
   Certificate,
   CustomModule,
+  DownloadRecord,
   Enrollment,
   LessonProgress,
   Note,
   Purchase,
+  QBankAttempt,
+  QuestionOfDayAttempt,
   QuizAttempt,
   Student,
   TestAttempt,
@@ -38,7 +41,8 @@ export const catalog = {
   homePromotions: seed.homePromotions,
   discounts: seed.discounts,
   achievements: seed.achievements,
-  
+  homeQuestionsOfDay: seed.homeQuestionsOfDay,
+
   // Phase 3: Medical education
   subjects: seed.subjects,
   chapters: seed.chapters,
@@ -64,6 +68,11 @@ interface MutableState {
   customModules: CustomModule[];
   purchases: Purchase[];
   bundlePurchases: BundlePurchase[];
+  questionOfDayAttempts: QuestionOfDayAttempt[];
+  qbankAttempts: QBankAttempt[];
+
+  // Phase A: Offline downloads foundation (metadata only — see DownloadRepository doc)
+  downloads: DownloadRecord[];
 }
 
 const STORAGE_KEY = 'learnora:mock-db:v1';
@@ -85,6 +94,10 @@ function seedMutableState(): MutableState {
     customModules: [],
     purchases: [...seed.purchases],
     bundlePurchases: [],
+    questionOfDayAttempts: [...seed.questionOfDayAttempts],
+    qbankAttempts: [],
+
+    downloads: [],
   };
 }
 

@@ -9,6 +9,7 @@ import type {
   Module,
   Note,
   Purchase,
+  QuestionOfDayAttempt,
   QuizAttempt,
   TestAttempt,
 } from '@/types/entities';
@@ -28,8 +29,9 @@ import { subjects, chapters, topics } from './subjects';
 import { medicalQuestions, medicalChoices } from './questions.medical';
 import { examCategories } from './examCategories';
 import { tests } from './tests';
+import { homeQuestionsOfDay } from './questionsOfDay';
 
-export { categories, subcategories, students, featuredCourseIds, reviews, reviewerNames, homePromotions, discounts, achievements, userAchievements, notifications, subjects, chapters, topics, examCategories, tests, courseBundles };
+export { categories, subcategories, students, featuredCourseIds, reviews, reviewerNames, homePromotions, discounts, achievements, userAchievements, notifications, subjects, chapters, topics, examCategories, tests, courseBundles, homeQuestionsOfDay };
 export const medicalCourseIds = medicalCourses.medicalCourseIds;
 
 const merged = {
@@ -96,6 +98,8 @@ const anatomyMasteryLessons = orderedLessonsForCourse(medicalCourseIds.anatomyMa
 const webDevPurchaseId = nextId('purchase');
 const businessPurchaseId = nextId('purchase');
 const anatomyPurchaseId = nextId('purchase');
+const neetPgMockPurchaseId = nextId('purchase');
+const neetPgMockTest = tests.find((t) => t.id === 'test_neet_pg_mock_1')!;
 
 export const enrollments: Enrollment[] = [
   { id: nextId('enroll'), userId: MOHAMED, courseId: featuredCourseIds.webDev, purchaseId: webDevPurchaseId, status: 'active', enrolledAt: daysAgoISO(35), source: 'mock_purchase' },
@@ -113,6 +117,12 @@ export const purchases: Purchase[] = [
   { id: webDevPurchaseId, studentId: MOHAMED, itemType: 'course', itemId: featuredCourseIds.webDev, priceAtPurchase: webDevCourse.pricing.price, purchasedAt: daysAgoISO(35), status: 'active', source: 'mock_purchase' },
   { id: businessPurchaseId, studentId: MOHAMED, itemType: 'course', itemId: featuredCourseIds.business, priceAtPurchase: businessCourse.pricing.price, purchasedAt: daysAgoISO(60), status: 'active', source: 'mock_purchase' },
   { id: anatomyPurchaseId, studentId: MOHAMED, itemType: 'course', itemId: medicalCourseIds.anatomyMastery, priceAtPurchase: anatomyCourse.pricing.price, purchasedAt: daysAgoISO(4), status: 'active', source: 'mock_purchase' },
+  // Phase 3 Tests/Quiz audit fix: the demo TestAttempt below (testAttempts)
+  // requires a matching Purchase — a student cannot have a legitimate result
+  // for a paid test they never bought. Purchased before the attempt below,
+  // so the seed represents a real Purchase -> access -> attempt -> result
+  // lifecycle rather than an orphaned score.
+  { id: neetPgMockPurchaseId, studentId: MOHAMED, itemType: 'test', itemId: neetPgMockTest.id, priceAtPurchase: neetPgMockTest.pricing.price, purchasedAt: daysAgoISO(3), status: 'active', source: 'mock_purchase' },
 ];
 
 function markCompleted(userId: string, lesson: Lesson, daysAgo: number): LessonProgress {
@@ -226,6 +236,29 @@ export const testAttempts: TestAttempt[] = (() => {
     },
   ];
 })();
+
+// One QuestionOfDayAttempt per homeQuestionsOfDay window (today back through
+// 6 days ago) for Mohamed — this is what makes his 7-day streak a genuinely
+// computed result (see services/mock/homeInsights.ts) rather than a
+// hardcoded number. One wrong answer keeps the score realistic, mirroring
+// the mixed-score pattern already used for testAttempts above.
+export const questionOfDayAttempts: QuestionOfDayAttempt[] = homeQuestionsOfDay.map((qotd, index) => {
+  const question = questions.find((q) => q.id === qotd.questionId)!;
+  const questionChoices = choices.filter((c) => c.questionId === question.id);
+  const correct = questionChoices.find((c) => c.isCorrect)!;
+  const wrong = questionChoices.find((c) => !c.isCorrect);
+  const answeredCorrectly = index !== 3;
+  const selected = answeredCorrectly ? correct : (wrong ?? correct);
+  return {
+    id: nextId('qotdattempt'),
+    userId: MOHAMED,
+    questionOfDayId: qotd.id,
+    questionId: question.id,
+    selectedChoiceId: selected.id,
+    isCorrect: selected.isCorrect,
+    answeredAt: qotd.startsAt,
+  };
+});
 
 export const notes: Note[] = [
   {

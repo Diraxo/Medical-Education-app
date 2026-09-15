@@ -92,8 +92,8 @@ function VideoPlayerInner(props: VideoPlayerProps & { uri: string }) {
   const [muted, setMuted] = useState(false);
   const [captionsHint, setCaptionsHint] = useState(false);
   const nearCompleteFired = useRef(false);
-  const hideTimer = useRef<number | undefined>(undefined);
-  const progressIntervalRef = useRef<number | undefined>(undefined);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const progressIntervalRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   useEffect(() => {
     player.timeUpdateEventInterval = 1;
